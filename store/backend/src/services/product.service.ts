@@ -2,8 +2,7 @@ import { Variant } from '@prisma/client';
 import {
   ProductWithRelations,
   searchActiveProducts,
-  ProductWithVariants,
-  findAllProducts,
+  findFullCatalog,
   findProductBySku,
   findProductById,
   findDuplicateProduct,
@@ -11,8 +10,12 @@ import {
   updateProductWithAudit,
 } from '../models/product.model';
 import { httpError } from '../config/httpError';
-import { ROLES, Role } from '../config/constants'
-import { CreateProductInput, UpdateProductInput, SearchProductsQuery } from '../validators/product.validator';
+import {
+  CatalogQuery,
+  CreateProductInput,
+  UpdateProductInput,
+  SearchProductsQuery,
+} from '../validators/product.validator';
 
 function prioritizeMatchingVariants(
   variants: Variant[],
@@ -56,6 +59,37 @@ export async function searchCatalogProducts(
   }));
 }
 
+export async function listFullCatalog(query: CatalogQuery): Promise<{
+  items: ProductWithRelations[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}> {
+  const { items, total } = await findFullCatalog(query);
+  const totalPages = total === 0 ? 0 : Math.ceil(total / query.limit);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages,
+    },
+  };
+}
+
+export async function getProductById(id: number): Promise<ProductWithRelations> {
+  const product = await findProductById(id);
+  if (!product) {
+    throw httpError(404, 'Producto no encontrado');
+  }
+  return product;
+}
+
 export async function createProduct(data: CreateProductInput): Promise<ProductWithRelations> {
   const combinations = new Set<string>();
   for (const v of data.variants) {
@@ -89,7 +123,7 @@ export async function updateProduct(
     throw httpError(404, 'Producto no encontrado');
   }
 
-  if (data.sku && data.sku !== currentProduct.sku.toUpperCase()) {
+  if (data.sku && data.sku !== currentProduct.sku?.toUpperCase()) {
     const existingSku = await findProductBySku(data.sku);
     if (existingSku && existingSku.id !== id) {
       throw httpError(409, 'Ya existe un producto con ese SKU');

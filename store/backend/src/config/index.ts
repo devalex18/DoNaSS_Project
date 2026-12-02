@@ -11,8 +11,8 @@ export function required(name: string): string {
 }
 
 export const config = {
-  port: Number(process.env.PORT ?? 3000),
-  nodeEnv: process.env.NODE_ENV ?? 'development',
+  port: Number(required('PORT')),
+  nodeEnv: required('NODE_ENV'),
   databaseUrl: required('DATABASE_URL'),
   frontendUrl: required('FRONTEND_URL'),
   sessionSecret: required('SESSION_SECRET'),

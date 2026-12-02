@@ -1,14 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import {
   searchCatalogProducts,
+  listFullCatalog,
+  getProductById,
   createProduct,
-  updateProduct
+  updateProduct,
 } from '../services/product.service';
 
 import { httpError } from '../config/httpError';
-import { serializeProduct, serializeProductList } from '../serializers/product.serializer'
-import { ROLES } from '../config/constants'
-import { SearchProductsQuery } from '../validators/product.validator'
+import { serializeProduct, serializeProductList } from '../serializers/product.serializer';
+import { ROLES } from '../config/constants';
+import { CatalogQuery, SearchProductsQuery } from '../validators/product.validator';
 
 function parseProductId(rawId: string | undefined): number {
   const id = Number(rawId);
@@ -29,6 +31,33 @@ export async function list(req: Request, res: Response, next: NextFunction): Pro
       data,
       ...(data.length === 0 ? { message: 'Sin resultados' } : {}),
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function catalog(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const query = res.locals.validatedQuery as CatalogQuery;
+    const userRole = req.user?.role ?? ROLES.ADMIN;
+    const result = await listFullCatalog(query);
+
+    res.status(200).json({
+      items: serializeProductList(result.items, userRole),
+      pagination: result.pagination,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getById(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const id = parseProductId(req.params.id);
+    const userRole = req.user?.role ?? ROLES.ADMIN;
+    const product = await getProductById(id);
+
+    res.status(200).json(serializeProduct(product, userRole));
   } catch (err) {
     next(err);
   }

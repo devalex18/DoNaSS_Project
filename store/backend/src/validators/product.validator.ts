@@ -9,21 +9,28 @@ const skuSchema = z
   })
   .trim()
   .toUpperCase()
-  .min(2, 'El SKU debe tener entre 2 y 50 caracteres')
-  .max(50, 'El SKU debe tener máximo 50 caracteres')
-  .regex(/^[A-Z0-9_-]+$/, 'El SKU solo puede contener letras, números, guiones y guion bajo');
-
-const skuFieldSchema = z.preprocess(
-  (val) => (typeof val === 'string' && val.trim() === '' ? null : val),
-  z
-    .string({ invalid_type_error: 'El SKU debe ser texto'})
-    .trim()
-    .min(2, 'El SKU debe tener entre 2 y 50 caracteres')
-    .max(50, 'El SKU debe tener máximo 50 caracteres')
-    .regex(/^[A-Za-z0-9_-]+$/, 'El SKU sólo puede contener letras, números, guiones y guion bajo')
-    .nullable()
-    .optional()
-);
+  .superRefine((val, ctx) => {
+    if (val.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'El SKU es obligatorio',
+      });
+      return;
+    }
+    if (val.length < 2 || val.length > 50) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'El SKU debe tener entre 2 y 50 caracteres',
+      });
+      return;
+    }
+    if (!/^[A-Z0-9_-]+$/.test(val)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'El SKU solo puede contener letras, números, guiones y guion bajo',
+      });
+    }
+  });
 
 const optionalFilterString = (maxLength: number) => z.preprocess(
   (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
@@ -131,7 +138,6 @@ const baseProductFilterFields = {
 
 export const searchProductsQuerySchema = z.object(baseProductFilterFields).strict();
 
-/*
 export const CATALOG_SORT_FIELDS = [
   'id',
   'sku',
@@ -144,12 +150,31 @@ export const CATALOG_SORT_FIELDS = [
   'isActive',
   'supplier',
   'totalStock',
-] as constant;
+] as const;
 
+export type CatalogSortField = (typeof CATALOG_SORT_FIELDS)[number];
 
-*/
+const queryBoolean = z
+  .union([z.boolean(), z.enum(['true', 'false'])])
+  .transform((val) => val === true || val === 'true');
+
+export const fullCatalogQuerySchema = z
+  .object({
+    ...baseProductFilterFields,
+    includeInactive: queryBoolean.default(false),
+    page: z.coerce.number().int().min(1, 'La página debe ser al menos 1').default(1),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1, 'El límite debe ser al menos 1')
+      .max(100, 'El límite máximo es 100')
+      .default(20),
+    sortBy: z.enum(CATALOG_SORT_FIELDS).default('id'),
+    sortOrder: z.enum(['asc', 'desc']).default('asc'),
+  })
+  .strict();
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 export type SearchProductsQuery = z.infer<typeof searchProductsQuerySchema>;
-//export type CatalogQuery =
+export type CatalogQuery = z.infer<typeof fullCatalogQuerySchema>;
