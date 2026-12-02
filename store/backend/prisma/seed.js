@@ -1,25 +1,15 @@
 require('dotenv').config();
 const bcrypt = require('bcrypt');
-const { PrismaClient } = require('@prisma/client');
-
-const prisma = new PrismaClient();
-
-const ROLES = {
-  ADMIN: 'administrador',
-  EMPLOYEE: 'empleado',
-};
+const prisma = require('../dist/config/db').default;
+const { required } = require('../dist/config/index');
+const { ROLES, SECURITY } = require('../dist/config/constants');
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL;
-  const password = process.env.ADMIN_PASSWORD;
-  const name = process.env.ADMIN_NAME;
+  const email = required('ADMIN_EMAIL');
+  const password = required('ADMIN_PASSWORD');
+  const name = required('ADMIN_NAME');
 
-  if (!email || !password || !name) {
-    throw new Error('Faltan ADMIN_EMAIL, ADMIN_PASSWORD o ADMIN_NAME en el archivo .env');
-  }
-
-  const bcryptRounds = Number(process.env.BCRYPT_ROUNDS);
-  const passwordHash = await bcrypt.hash(password, bcryptRounds);
+  const passwordHash = await bcrypt.hash(password, SECURITY.BCRYPT_ROUNDS);
 
   const admin = await prisma.user.upsert({
     where: { email },
@@ -42,6 +32,4 @@ main()
     console.error(e);
     process.exit(1);
   })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .finally(() => prisma.$disconnect());

@@ -2,7 +2,6 @@ import { Product, Supplier, Variant } from '@prisma/client';
 import { ROLES, Role } from '../config/constants';
 
 export type ProductWithRelations = Product & {
-    sku: string | null;
     variants: Variant[];
     supplier?: Supplier | null;
 };

@@ -1,11 +1,11 @@
 import { Prisma, Product, Supplier, Variant } from '@prisma/client';
 import prisma from '../config/db';
 import {
-  //CatalogSortField,
+  CatalogQuery,
   CreateProductInput,
   SearchProductsQuery,
   UpdateProductInput,
-} from '../validators/product.validator'
+} from '../validators/product.validator';
 
 const PRODUCT_INCLUDE = {
   variants: { orderBy: { id: 'asc' as const } },
@@ -33,7 +33,7 @@ function buildProductWhereClause(
     ...( department ? { department: { equals: department, mode: 'insensitive' } } : {} ),
     ...(q ? { OR: [
           { name: { contains: q, mode: 'insensitive' } },
-          //{ sku: { contains: q, mode: 'insensitive' } },
+          { sku: { contains: q, mode: 'insensitive' } },
         ],
       } : {}
     ),
@@ -49,6 +49,57 @@ export async function searchActiveProducts(
     include: PRODUCT_INCLUDE,
     orderBy: { name: 'asc' },
   });
+}
+
+export async function findFullCatalog(
+  query: CatalogQuery
+): Promise<{ items: ProductWithRelations[]; total: number }> {
+  const { page, limit, sortBy, sortOrder, ...filters } = query;
+  const where = buildProductWhereClause(filters);
+  const skip = (page - 1) * limit;
+
+  if (sortBy === 'totalStock') {
+    const allItems = await prisma.product.findMany({
+      where,
+      include: PRODUCT_INCLUDE,
+      orderBy: { id: 'asc' },
+    });
+
+    const sorted = allItems.sort((a, b) => {
+      const stockA = a.variants.reduce((sum, v) => sum + v.stock, 0);
+      const stockB = b.variants.reduce((sum, v) => sum + v.stock, 0);
+      if (stockA !== stockB) {
+        return sortOrder === 'asc' ? stockA - stockB : stockB - stockA;
+      }
+      return a.id - b.id;
+    });
+
+    return {
+      items: sorted.slice(skip, skip + limit),
+      total: sorted.length,
+    };
+  }
+
+  const primaryOrderBy: Prisma.ProductOrderByWithRelationInput =
+    sortBy === 'supplier'
+      ? { supplier: { name: sortOrder } }
+      : { [sortBy]: sortOrder };
+
+  const orderBy: Prisma.ProductOrderByWithRelationInput[] =
+    sortBy === 'id' ? [primaryOrderBy] : [primaryOrderBy, { id: 'asc' }];
+
+  const [items, total] = await Promise.all([
+    prisma.product.findMany({
+      where,
+      include: PRODUCT_INCLUDE,
+      orderBy,
+      skip,
+      take: limit,
+    }),
+    prisma.product.count({ where }),
+  ]);
+
+  return { items, total };
 }
 
 export type ProductWithVariants = Product & { variants: Variant[] };

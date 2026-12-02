@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { list, create, update } from '../controllers/product.controller';
+import { list, catalog, getById, create, update } from '../controllers/product.controller';
 import { requireAuth } from '../middlewares/auth';
 import { requireRole } from '../middlewares/roles';
 import { validate } from '../middlewares/validate';
@@ -7,6 +7,7 @@ import {
   createProductSchema,
   updateProductSchema,
   searchProductsQuerySchema,
+  fullCatalogQuerySchema,
 } from '../validators/product.validator';
 import { ROLES } from '../config/constants';
 
@@ -17,7 +18,10 @@ router.get(
   '/catalog',
   requireAuth,
   requireRole(ROLES.ADMIN),
+  validate(fullCatalogQuerySchema, 'query'),
+  catalog
 );
+router.get('/:id', requireAuth, requireRole(ROLES.ADMIN), getById);
 router.post('/', requireAuth, requireRole(ROLES.ADMIN), validate(createProductSchema), create);
 router.patch('/:id', requireAuth, requireRole(ROLES.ADMIN), validate(updateProductSchema), update);
 

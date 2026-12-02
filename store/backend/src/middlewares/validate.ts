@@ -16,7 +16,7 @@ export function validate(schema: ZodSchema, target: 'body' | 'query' = 'body') {
     }
     
     if (target === 'query') {
-      res.locals.validateQuery = result.data;
+      res.locals.validatedQuery = result.data;
     } else {
       req.body = result.data;
     }
