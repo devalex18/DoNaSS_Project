@@ -19,3 +19,24 @@ export const SECURITY = Object.freeze({
   LOGIN_MAX_ATTEMPTS: loginMaxAttempts,
   SESSION_COOKIE_NAME: 'store.sid',
 });
+
+export const SALE_TYPES = Object.freeze({
+  SALE: 'venta',
+  LAYAWAY: 'apartado',
+} as const);
+
+export const SALE_STATUS = Object.freeze({
+  PAID: 'pagada',
+  LAYAWAY: 'apartado',
+  DELIVERED: 'entregada',
+  EXPIRED: 'vencida',
+} as const);
+
+export const PAYMENT_METHODS = Object.freeze({
+  CASH: 'efectivo',
+  TRANSFER: 'transferencia',
+} as const);
+
+export const LAYAWAY_DAYS = 30;
+
+export const STORE_TICKET_POLICY = 'No se aceptan devoluciones ni reembolsos. Sólo cambios con etiquetas, en buen estado y presentando este ticket. Los apartados no liquidados vencen a los 30 días con pérdida del anticipo.';

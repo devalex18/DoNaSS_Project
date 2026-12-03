@@ -23,6 +23,8 @@ model User {
   createdUsers   User[]          @relation("CreatedUsers")
   priceHistory   PriceHistory[]
   stockMovements StockMovement[]
+  sales          Sale[]
+  payments       Payment[]
 
   @@map("users")
 }
@@ -71,6 +73,7 @@ model Variant {
 
   product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
   stockMovements StockMovement[]
+  saleItems      SaleItem[]
 
   @@unique([productId, size, color])
   @@index([size, color])
@@ -83,6 +86,7 @@ model Customer {
   name               String  @db.VarChar(100)
   phone              String  @unique @db.VarChar(10)
   socialMediaProfile String? @map("social_media_profile") @db.VarChar(100)
+  sales              Sale[]
 
   @@map("customers")
 }
@@ -114,4 +118,59 @@ model StockMovement {
   user    User?   @relation(fields: [userId], references: [id])
 
   @@map("stock_movements")
+}
+
+model Sale {
+  id         Int       @id @default(autoincrement())
+  customerId Int       @map("customer_id")
+  userId     Int       @map("user_id")
+  folio      String    @unique @db.VarChar(30)
+  type       String    @db.VarChar(20) // "venta" | "apartado"
+  status     String    @db.VarChar(20) // "pagada" | "apartado" | "entregada" | "vencida"
+  isShipping Boolean   @default(false) @map("is_shipping")
+  total      Decimal   @db.Decimal(10, 2)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  dueDate    DateTime? @map("due_date") @db.Date
+
+  customer Customer   @relation(fields: [customerId], references: [id])
+  user     User       @relation(fields: [userId], references: [id])
+  items    SaleItem[]
+  payments Payment[]
+
+  @@index([customerId])
+  @@index([userId])
+  @@index([type, status])
+  @@map("sales")
+}
+
+model SaleItem {
+  id        Int     @id @default(autoincrement())
+  saleId    Int     @map("sale_id")
+  variantId Int     @map("variant_id")
+  quantity  Int
+  unitPrice Decimal @map("unit_price") @db.Decimal(10, 2)
+  subtotal  Decimal @db.Decimal(10, 2)
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  variant Variant @relation(fields: [variantId], references: [id])
+
+  @@index([saleId])
+  @@index([variantId])
+  @@map("sale_items")
+}
+
+model Payment {
+  id        Int      @id @default(autoincrement())
+  saleId    Int      @map("sale_id")
+  userId    Int      @map("user_id")
+  amount    Decimal  @db.Decimal(10, 2)
+  method    String   @db.VarChar(20) // "efectivo" | "transferencia"
+  reference String?  @db.VarChar(100)
+  paidAt    DateTime @default(now()) @map("paid_at")
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([saleId])
+  @@map("payments")
 }
