@@ -13,7 +13,7 @@ const MENU_OPTIONS: MenuOption[] = [
   {
     title: 'Nueva venta',
     description: 'Registrar una venta o apartado',
-    disabled: true,
+    to: '/venta-nueva',
   },
   {
     title: 'Catálogo',

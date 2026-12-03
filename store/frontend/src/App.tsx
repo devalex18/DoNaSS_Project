@@ -9,6 +9,8 @@ import { CustomersScreen } from './customers/components/CustomersScreen';
 import { CatalogSearchScreen } from './products/components/CatalogSearchScreen';
 import { FullCatalogScreen } from './products/components/FullCatalogScreen';
 import { ProductFormScreen } from './products/components/ProductFormScreen';
+import { NewSaleScreen } from './sales/components/NewSaleScreen';
+import { TicketScreen } from './sales/components/TicketScreen';
 import { EmployeesScreen } from './users/components/EmployeesScreen';
 
 export default function App() {
@@ -81,6 +83,22 @@ export default function App() {
                 element={
                   <ProtectedRoute allowedRoles={['administrador']}>
                     <ProductFormScreen />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/venta-nueva"
+                element={
+                  <ProtectedRoute>
+                    <NewSaleScreen />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/ticket/:id"
+                element={
+                  <ProtectedRoute>
+                    <TicketScreen />
                   </ProtectedRoute>
                 }
               />

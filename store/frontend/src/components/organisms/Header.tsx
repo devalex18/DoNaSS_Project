@@ -32,7 +32,7 @@ export function Header() {
   };
 
   return (
-    <header className="bg-brand shadow-xs">
+    <header className="bg-brand shadow-xs print:hidden">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
         <div className="flex min-w-10 items-center">
           {showBackArrow ? (
@@ -75,6 +75,9 @@ export function Header() {
               <nav className="hidden items-center gap-1 md:flex">
                 <Link to="/" className={navLinkClass('/')}>
                   Inicio
+                </Link>
+                <Link to="/venta-nueva" className={navLinkClass('/venta-nueva')}>
+                  Nueva venta
                 </Link>
                 <Link to="/catalogo" className={navLinkClass('/catalogo')}>
                   Catálogo
