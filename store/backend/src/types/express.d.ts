@@ -10,6 +10,7 @@ declare module 'express-session' {
   interface SessionData {
     userId: number;
     role: Role;
+    sessionVersion?: number;
   }
 }
 
