@@ -1,7 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import { authenticateUser, getAuthenticatedUser } from '../services/auth.service';
+import {
+  authenticateUser,
+  changeUserPassword,
+  getAuthenticatedUser,
+} from '../services/auth.service';
 import { serializeUser } from '../serializers/user.serializer';
 import { Role, SECURITY } from '../config/constants';
+import { bumpSessionVersion, getSessionVersion } from '../middlewares/auth';
 
 export async function login(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -10,6 +15,7 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
 
     req.session.userId = user.id;
     req.session.role = user.role as Role;
+    req.session.sessionVersion = getSessionVersion(user.id);
 
     res.status(200).json(serializeUser(user));
   } catch (err) {
@@ -21,6 +27,25 @@ export async function me(req: Request, res: Response, next: NextFunction): Promi
   try {
     const user = await getAuthenticatedUser(req.user!.id);
     res.status(200).json(serializeUser(user));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function changePassword(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    const updatedUser = await changeUserPassword(req.user!.id, currentPassword, newPassword);
+    req.session.sessionVersion = bumpSessionVersion(updatedUser.id);
+
+    res.status(200).json({
+      message: 'Contraseña actualizada correctamente',
+      user: serializeUser(updatedUser),
+    });
   } catch (err) {
     next(err);
   }

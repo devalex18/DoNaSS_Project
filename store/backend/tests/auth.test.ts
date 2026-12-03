@@ -5,6 +5,8 @@ vi.mock('../src/config/db', () => ({
   default: {
     user: {
       findUnique: vi.fn(),
+      findMany: vi.fn(),
+      update: vi.fn(),
     },
   },
 }));
@@ -12,11 +14,13 @@ vi.mock('../src/config/db', () => ({
 import app from '../src/app';
 import prisma from '../src/config/db';
 import { ROLES } from '../src/config/constants';
+import { resetSessionVersions } from '../src/middlewares/auth';
 import { TEST_ENV, mockAdminUser, getSessionCookie } from './helpers/testHelper';
 
 describe('Autenticación (/api/auth)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetSessionVersions();
   });
 
   it('POST /api/auth/login inicia sesión con credenciales validas (200), devuelve cookie y oculta passwordHash', async () => {
@@ -141,5 +145,126 @@ describe('Autenticación (/api/auth)', () => {
       .set('Cookie', cookie);
 
     expect(res.status).toBe(500);
+  });
+
+  it('CAS-55: bloquea con 403 otras rutas mientras mustChangePassword sea true y permite /api/auth/me y /logout', async () => {
+    const tempUser = { ...mockAdminUser, mustChangePassword: true };
+    const cookie = await getSessionCookie(tempUser);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(tempUser as any);
+    const blockedRes = await request(app)
+      .get('/api/users')
+      .set('Cookie', cookie);
+
+    expect(blockedRes.status).toBe(403);
+    expect(blockedRes.body.message).toBe('Debes cambiar tu contraseña temporal antes de continuar');
+
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(tempUser as any)
+      .mockResolvedValueOnce(tempUser as any);
+    const meRes = await request(app)
+      .get('/api/auth/me')
+      .set('Cookie', cookie);
+
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.mustChangePassword).toBe(true);
+  });
+
+  it('CAS-56: PATCH /api/auth/change-password rechaza con 422 si la contraseña actual es incorrecta', async () => {
+    const cookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(mockAdminUser as any)
+      .mockResolvedValueOnce(mockAdminUser as any);
+
+    const res = await request(app)
+      .patch('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({
+        currentPassword: 'Incorrecta999',
+        newPassword: 'NuevaClave123',
+        confirmPassword: 'NuevaClave123',
+      });
+
+    expect(res.status).toBe(422);
+    expect(res.body.message).toBe('La contraseña actual es incorrecta');
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('CAS-57: PATCH /api/auth/change-password rechaza con 422 contraseña débil, distinta confirmación o igual a la actual', async () => {
+    const cookie = await getSessionCookie(mockAdminUser);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    const weakRes = await request(app)
+      .patch('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({
+        currentPassword: TEST_ENV.adminPassword,
+        newPassword: 'abc123',
+        confirmPassword: 'abc123',
+      });
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    const mismatchRes = await request(app)
+      .patch('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({
+        currentPassword: TEST_ENV.adminPassword,
+        newPassword: 'NuevaClave123',
+        confirmPassword: 'OtraClave456',
+      });
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    const sameRes = await request(app)
+      .patch('/api/auth/change-password')
+      .set('Cookie', cookie)
+      .send({
+        currentPassword: TEST_ENV.adminPassword,
+        newPassword: TEST_ENV.adminPassword,
+        confirmPassword: TEST_ENV.adminPassword,
+      });
+
+    expect(weakRes.status).toBe(422);
+    expect(mismatchRes.status).toBe(422);
+    expect(sameRes.status).toBe(422);
+    expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('PATCH /api/auth/change-password actualiza hash, limpia mustChangePassword e invalida otras sesiones abiertas (200)', async () => {
+    const tempUser = { ...mockAdminUser, mustChangePassword: true };
+    const cookieA = await getSessionCookie(tempUser);
+    const cookieB = await getSessionCookie(tempUser);
+
+    const updatedUser = { ...tempUser, mustChangePassword: false };
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(tempUser as any)
+      .mockResolvedValueOnce(tempUser as any);
+    vi.mocked(prisma.user.update).mockResolvedValueOnce(updatedUser as any);
+
+    const changeRes = await request(app)
+      .patch('/api/auth/change-password')
+      .set('Cookie', cookieA)
+      .send({
+        currentPassword: TEST_ENV.adminPassword,
+        newPassword: 'NuevaClave123',
+        confirmPassword: 'NuevaClave123',
+      });
+
+    expect(changeRes.status).toBe(200);
+    expect(changeRes.body.user.mustChangePassword).toBe(false);
+    expect(changeRes.body.user.passwordHash).toBeUndefined();
+    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(updatedUser as any);
+    vi.mocked(prisma.user.findMany).mockResolvedValueOnce([]);
+    const sessionARes = await request(app)
+      .get('/api/users')
+      .set('Cookie', cookieA);
+    expect(sessionARes.status).toBe(200);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(updatedUser as any);
+    const sessionBRes = await request(app)
+      .get('/api/users')
+      .set('Cookie', cookieB);
+    expect(sessionBRes.status).toBe(401);
   });
 });
