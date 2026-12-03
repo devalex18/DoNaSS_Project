@@ -1,0 +1,73 @@
+import { z } from 'zod';
+import { PAYMENT_METHODS, SALE_TYPES } from '../config/constants';
+
+const noHtml = (val: string): boolean => !/<[^>]*>/g.test(val);
+
+const saleItemSchema = z
+  .object({
+    variantId: z
+      .number({
+        required_error: 'La variante es obligatoria',
+        invalid_type_error: 'La variante debe ser numérica',
+      })
+      .int('ID de variante inválido')
+      .positive('ID de variante inválido'),
+    quantity: z
+      .number({
+        required_error: 'La cantidad es obligatoria',
+        invalid_type_error: 'La cantidad debe ser numérica',
+      })
+      .int('La cantidad debe ser entera')
+      .min(1, 'La cantidad debe ser al menos 1'),
+  })
+  .strict();
+
+const paymentSchema = z
+  .object({
+    method: z.enum([PAYMENT_METHODS.CASH, PAYMENT_METHODS.TRANSFER], {
+      errorMap: () => ({ message: 'El método de pago debe ser efectivo o transferencia' }),
+    }),
+    amount: z
+      .number({
+        required_error: 'El monto del pago es obligatorio',
+        invalid_type_error: 'El monto debe ser numérico',
+      })
+      .positive('El monto debe ser mayor a 0'),
+    reference: z
+      .string()
+      .trim()
+      .max(100, 'Máximo 100 caracteres')
+      .refine(noHtml, 'Sin etiquetas HTML')
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+export const createSaleSchema = z
+  .object({
+    customerId: z
+      .number({
+        required_error: 'El cliente es obligatorio',
+        invalid_type_error: 'El cliente debe ser numérico',
+      })
+      .int('ID de cliente inválido')
+      .positive('ID de cliente inválido'),
+    type: z.enum([SALE_TYPES.SALE, SALE_TYPES.LAYAWAY]).default(SALE_TYPES.SALE),
+    isShipping: z.boolean().default(false),
+    items: z
+      .array(saleItemSchema, { required_error: 'Debes agregar al menos una prenda' })
+      .min(1, 'Debes agregar al menos una prenda'),
+    payment: paymentSchema,
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.payment.method === PAYMENT_METHODS.TRANSFER && !data.payment.reference?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['payment', 'reference'],
+        message: 'El número de referencia es obligatorio en transferencias',
+      });
+    }
+  });
+
+export type CreateSaleInput = z.infer<typeof createSaleSchema>;

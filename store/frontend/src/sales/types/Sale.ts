@@ -1,0 +1,60 @@
+export type SaleType = 'venta' | 'apartado';
+export type PaymentMethod = 'efectivo' | 'transferencia';
+
+export interface SaleItemDto {
+  id: number;
+  variantId: number;
+  productName: string;
+  sku: string;
+  size: string;
+  color: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export interface SalePaymentDto {
+  id: number;
+  amount: number;
+  method: PaymentMethod;
+  reference: string | null;
+  paidAt: string;
+}
+
+export interface SaleDto {
+  id: number;
+  folio: string;
+  type: SaleType;
+  status: string;
+  isShipping: boolean;
+  createdAt: string;
+  dueDate: string | null;
+  customer: {
+    id: number;
+    name: string;
+    phone: string;
+  };
+  employee: {
+    id: number;
+    name: string;
+  };
+  items: SaleItemDto[];
+  payments: SalePaymentDto[];
+  total: number;
+  paidAmount: number;
+  balance: number;
+  paymentStatus: 'pagada' | 'parcial' | 'pendiente';
+  policy: string;
+}
+
+export interface CreateSalePayload {
+  customerId: number;
+  type: SaleType;
+  isShipping: boolean;
+  items: Array<{ variantId: number; quantity: number }>;
+  payment: {
+    method: PaymentMethod;
+    amount: number;
+    reference?: string | null;
+  };
+}
