@@ -17,6 +17,14 @@ import {
   SearchProductsQuery,
 } from '../validators/product.validator';
 
+function normalizeText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function prioritizeMatchingVariants(
   variants: Variant[],
   filters: Pick<SearchProductsQuery, 'size' | 'color'>
@@ -26,14 +34,14 @@ function prioritizeMatchingVariants(
     return variants;
   }
 
-  const targetSize = size?.toLowerCase();
-  const targetColor = color?.toLowerCase();
+  const targetSize = size ? normalizeText(size) : undefined;
+  const targetColor = color ? normalizeText(color) : undefined;
   const matching: Variant[] = [];
   const others: Variant[] = [];
 
   for (const variant of variants) {
-    const matchesSize = !targetSize || variant.size.toLowerCase() === targetSize;
-    const matchesColor = !targetColor || variant.color.toLowerCase() === targetColor;
+    const matchesSize = !targetSize || normalizeText(variant.size) === targetSize;
+    const matchesColor = !targetColor || normalizeText(variant.color).includes(targetColor);
 
     if (matchesSize && matchesColor) {
       matching.push(variant);
@@ -50,13 +58,54 @@ export async function searchCatalogProducts(
 ): Promise<ProductWithRelations[]> {
   const products = await searchActiveProducts(filters);
 
-  return products.map((product) => ({
-    ...product,
-    variants: prioritizeMatchingVariants(product.variants, {
-      size: filters.size,
-      color: filters.color,
-    }),
-  }));
+  const normalizedQ = filters.q ? normalizeText(filters.q) : '';
+  const qTokens = normalizedQ ? normalizedQ.split(/\s+/) : [];
+  const normalizedDepartment = filters.department ? normalizeText(filters.department) : '';
+  const normalizedBrand = filters.brand ? normalizeText(filters.brand) : '';
+  const normalizedSize = filters.size ? normalizeText(filters.size) : '';
+  const normalizedColor = filters.color ? normalizeText(filters.color) : '';
+
+  return products
+    .filter((product) => {
+      if (qTokens.length > 0) {
+        const nameText = normalizeText(product.name);
+        const skuText = normalizeText(product.sku);
+        const matchesQ = qTokens.every(
+          (token) => nameText.includes(token) || skuText.includes(token)
+        );
+        if (!matchesQ) return false;
+      }
+
+      if (normalizedDepartment) {
+        if (normalizeText(product.department ?? '') !== normalizedDepartment) {
+          return false;
+        }
+      }
+
+      if (normalizedBrand) {
+        if (!normalizeText(product.brand ?? '').includes(normalizedBrand)) {
+          return false;
+        }
+      }
+
+      if (normalizedSize || normalizedColor) {
+        const hasMatchingVariant = product.variants.some((variant) => {
+          const matchesSize = !normalizedSize || normalizeText(variant.size) === normalizedSize;
+          const matchesColor = !normalizedColor || normalizeText(variant.color).includes(normalizedColor);
+          return matchesSize && matchesColor;
+        });
+        if (!hasMatchingVariant) return false;
+      }
+
+      return true;
+    })
+    .map((product) => ({
+      ...product,
+      variants: prioritizeMatchingVariants(product.variants, {
+        size: filters.size,
+        color: filters.color,
+      }),
+    }));
 }
 
 export async function listFullCatalog(query: CatalogQuery): Promise<{

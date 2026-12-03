@@ -1,5 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
-import { authenticateUser } from '../services/auth.service';
+import { authenticateUser, getAuthenticatedUser } from '../services/auth.service';
 import { serializeUser } from '../serializers/user.serializer';
 import { Role, SECURITY } from '../config/constants';
 
@@ -11,6 +11,15 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
     req.session.userId = user.id;
     req.session.role = user.role as Role;
 
+    res.status(200).json(serializeUser(user));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function me(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const user = await getAuthenticatedUser(req.user!.id);
     res.status(200).json(serializeUser(user));
   } catch (err) {
     next(err);

@@ -134,6 +134,7 @@ const baseProductFilterFields = {
   size: optionalFilterString(30),
   color: optionalFilterString(30),
   department: optionalFilterString(50),
+  brand: optionalFilterString(50),
 };
 
 export const searchProductsQuerySchema = z.object(baseProductFilterFields).strict();
