@@ -10,6 +10,7 @@ vi.mock('../src/config/db', () => ({
       findMany: vi.fn(),
       findFirst: vi.fn(),
       findUnique: vi.fn(),
+      count: vi.fn(),
       create: vi.fn(),
     },
     $transaction: vi.fn(),
@@ -78,9 +79,12 @@ describe('Productos (/api/products)', () => {
   it('POST /api/products administrador crea un producto con sus variantes (201)', async () => {
     const adminCookie = await getSessionCookie(mockAdminUser);
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
-    vi.mocked(prisma.product.findFirst).mockResolvedValueOnce(null);
+    vi.mocked(prisma.product.findFirst)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
     vi.mocked(prisma.product.create).mockResolvedValueOnce({
       id: 1,
+      sku: 'DN-SUD-001',
       name: 'Sudadera Capucha',
       price: 599.9,
       minStock: 3,
@@ -95,6 +99,7 @@ describe('Productos (/api/products)', () => {
       .post('/api/products')
       .set('Cookie', adminCookie)
       .send({
+        sku: 'DN-SUD-001',
         name: 'Sudadera Capucha',
         price: 599.9,
         minStock: 3,
@@ -117,6 +122,7 @@ describe('Productos (/api/products)', () => {
       .post('/api/products')
       .set('Cookie', adminCookie)
       .send({
+        sku: 'DN-SUD-002',
         name: 'Sudadera Capucha',
         price: 599.9,
         minStock: 3,
@@ -171,5 +177,171 @@ describe('Productos (/api/products)', () => {
     expect(res.status).toBe(200);
     expect(res.body.price).toBe(649.9);
     expect(res.body.variants[0].stock).toBe(15);
+  });
+
+  it('GET /api/products busca sin distinción de acentos y filtra por brand (200)', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+    vi.mocked(prisma.product.findMany).mockResolvedValueOnce([
+      {
+        id: 10,
+        sku: 'DN-PNT-010',
+        name: 'Pantalón Cargo',
+        brand: 'DoNaSS',
+        category: 'Pantalones',
+        department: 'Caballeros',
+        price: 550,
+        minStock: 2,
+        isActive: true,
+        supplierId: null,
+        variants: [
+          {
+            id: 21,
+            productId: 10,
+            size: '32',
+            color: 'Marrón',
+            stock: 6,
+            reservedStock: 1,
+            defectiveStock: 0,
+          },
+        ],
+      },
+      {
+        id: 11,
+        sku: 'DN-PLY-011',
+        name: 'Playera Básica',
+        brand: 'OtraMarca',
+        category: 'Playeras',
+        department: 'Unisex',
+        price: 200,
+        minStock: 2,
+        isActive: true,
+        supplierId: null,
+        variants: [
+          {
+            id: 22,
+            productId: 11,
+            size: 'M',
+            color: 'Negro',
+            stock: 4,
+            reservedStock: 0,
+            defectiveStock: 0,
+          },
+        ],
+      },
+    ] as any);
+
+    const res = await request(app)
+      .get('/api/products?q=Pantalon&brand=donass&color=marron')
+      .set('Cookie', empCookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.data[0].name).toBe('Pantalón Cargo');
+    expect(res.body.data[0].variants[0].availableStock).toBe(5);
+  });
+
+  it('GET /api/products/catalog rechaza a empleados con 403', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+
+    const res = await request(app)
+      .get('/api/products/catalog')
+      .set('Cookie', empCookie);
+
+    expect(res.status).toBe(403);
+  });
+
+  it('GET /api/products/catalog devuelve catalogo paginado con proveedor para administrador (200)', async () => {
+    const adminCookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+
+    vi.mocked(prisma.product.findMany).mockResolvedValueOnce([
+      {
+        id: 1,
+        sku: 'DN-JNS-001',
+        name: 'Jeans Slim',
+        brand: 'Levis',
+        category: 'Pantalones',
+        department: 'Caballeros',
+        price: 520,
+        minStock: 2,
+        isActive: true,
+        supplierId: 1,
+        supplier: { id: 1, name: 'Proveedor Norte', phone: '4491234567', isActive: true },
+        variants: [
+          {
+            id: 10,
+            productId: 1,
+            size: '32',
+            color: 'Azul',
+            stock: 0,
+            reservedStock: 0,
+            defectiveStock: 0,
+          },
+        ],
+      },
+    ] as any);
+    vi.mocked(prisma.product.count).mockResolvedValueOnce(1);
+
+    const res = await request(app)
+      .get('/api/products/catalog?page=1&limit=10&sortBy=price&sortOrder=desc')
+      .set('Cookie', adminCookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].supplier?.name).toBe('Proveedor Norte');
+    expect(res.body.items[0].totalStock).toBe(0);
+    expect(res.body.pagination).toEqual({
+      page: 1,
+      limit: 10,
+      total: 1,
+      totalPages: 1,
+    });
+  });
+
+  it('GET /api/products/:id devuelve detalle para administrador (200) y rechaza empleado (403)', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+
+    const forbidden = await request(app)
+      .get('/api/products/1')
+      .set('Cookie', empCookie);
+    expect(forbidden.status).toBe(403);
+
+    const adminCookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    vi.mocked(prisma.product.findUnique).mockResolvedValueOnce({
+      id: 1,
+      sku: 'DN-JNS-001',
+      name: 'Jeans Slim',
+      brand: 'Levis',
+      category: 'Pantalones',
+      department: 'Caballeros',
+      price: 520,
+      minStock: 2,
+      isActive: true,
+      supplierId: 1,
+      supplier: { id: 1, name: 'Proveedor Norte', phone: '4491234567', isActive: true },
+      variants: [
+        {
+          id: 10,
+          productId: 1,
+          size: '32',
+          color: 'Azul',
+          stock: 5,
+          reservedStock: 1,
+          defectiveStock: 0,
+        },
+      ],
+    } as any);
+
+    const res = await request(app)
+      .get('/api/products/1')
+      .set('Cookie', adminCookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.sku).toBe('DN-JNS-001');
+    expect(res.body.variants[0].availableStock).toBe(4);
   });
 });

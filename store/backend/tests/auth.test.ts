@@ -89,6 +89,22 @@ describe('Autenticación (/api/auth)', () => {
     expect(res.body.errors.some((e: any) => e.field === 'email')).toBe(true);
   });
 
+  it('GET /api/auth/me devuelve el usuario autenticado (200) y rechaza sin sesión (401)', async () => {
+    const unauthRes = await request(app).get('/api/auth/me');
+    expect(unauthRes.status).toBe(401);
+
+    const cookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(mockAdminUser as any)
+      .mockResolvedValueOnce(mockAdminUser as any);
+
+    const res = await request(app).get('/api/auth/me').set('Cookie', cookie);
+    expect(res.status).toBe(200);
+    expect(res.body.email).toBe(TEST_ENV.adminEmail);
+    expect(res.body.role).toBe(ROLES.ADMIN);
+    expect(res.body.passwordHash).toBeUndefined();
+  });
+
   it('POST /api/auth/logout destruye la sesión activa y limpia la cookie (200)', async () => {
     const cookie = await getSessionCookie(mockAdminUser);
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);

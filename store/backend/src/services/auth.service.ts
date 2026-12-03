@@ -1,6 +1,6 @@
 import bcrypt from 'bcrypt';
 import { User } from '@prisma/client';
-import { findUserByEmail } from '../models/user.model';
+import { findUserByEmail, findUserById } from '../models/user.model';
 import { httpError } from '../config/httpError';
 
 const GENERIC_ERROR = 'Correo o contraseña incorrectos';
@@ -19,5 +19,13 @@ export async function authenticateUser(email: string, password: string): Promise
     throw httpError(401, GENERIC_ERROR);
   }
 
+  return user;
+}
+
+export async function getAuthenticatedUser(userId: number): Promise<User> {
+  const user = await findUserById(userId);
+  if (!user || !user.isActive) {
+    throw httpError(401, 'Sesión inválida o usuario inactivo');
+  }
   return user;
 }

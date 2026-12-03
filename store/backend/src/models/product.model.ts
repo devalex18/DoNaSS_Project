@@ -20,24 +20,27 @@ export type ProductWithRelations = Product & {
 function buildProductWhereClause(
   filters: SearchProductsQuery & { includeInactive?: boolean }
 ): Prisma.ProductWhereInput {
-  const { q, size, color, department, includeInactive = false } = filters;
+  const { q, size, color, department, brand, includeInactive = false } = filters;
   const variantFilter: Prisma.VariantWhereInput = {
     ...(size ? { size: { equals: size, mode: 'insensitive' } } : {}),
-    ...(color ? { color: {equals: color, mode: 'insensitive' } } : {}),
+    ...(color ? { color: { contains: color, mode: 'insensitive' } } : {}),
   };
 
   const hasVariantFilter = Boolean(size || color);
 
   return {
-    ...( includeInactive ? {} : { isActive: true }),
-    ...( department ? { department: { equals: department, mode: 'insensitive' } } : {} ),
-    ...(q ? { OR: [
-          { name: { contains: q, mode: 'insensitive' } },
-          { sku: { contains: q, mode: 'insensitive' } },
-        ],
-      } : {}
-    ),
-    ...(hasVariantFilter ? { variants : { some: variantFilter } } : {}),
+    ...(includeInactive ? {} : { isActive: true }),
+    ...(department ? { department: { equals: department, mode: 'insensitive' } } : {}),
+    ...(brand ? { brand: { contains: brand, mode: 'insensitive' } } : {}),
+    ...(q
+      ? {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { sku: { contains: q, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
+    ...(hasVariantFilter ? { variants: { some: variantFilter } } : {}),
   };
 }
 
@@ -45,7 +48,12 @@ export async function searchActiveProducts(
   filters: SearchProductsQuery
 ): Promise<ProductWithRelations[]> {
   return prisma.product.findMany({
-    where: buildProductWhereClause({ ...filters, includeInactive: false }),
+    where: {
+      isActive: true,
+      ...(filters.size
+        ? { variants: { some: { size: { equals: filters.size, mode: 'insensitive' } } } }
+        : {}),
+    },
     include: PRODUCT_INCLUDE,
     orderBy: { name: 'asc' },
   });
@@ -102,16 +110,6 @@ export async function findFullCatalog(
   return { items, total };
 }
 
-export type ProductWithVariants = Product & { variants: Variant[] };
-
-export async function findAllProducts(): Promise<ProductWithVariants[]> {
-  return prisma.product.findMany({
-    where: { isActive: true },
-    include: { variants: true },
-    orderBy: { id: 'asc' },
-  });
-}
-
 export async function findProductById(id: number): Promise<ProductWithRelations | null> {
   return prisma.product.findUnique({
     where: { id },
@@ -146,7 +144,7 @@ export async function findDuplicateProduct(
   });
 }
 
-export async function createProductRecord(productData: CreateProductInput): Promise<ProductWithVariants> {
+export async function createProductRecord(productData: CreateProductInput): Promise<ProductWithRelations> {
   const { variants, ...rest } = productData;
   return prisma.product.create({
     data: {
