@@ -33,8 +33,8 @@ const MENU_OPTIONS: MenuOption[] = [
   {
     title: 'Inventario',
     description: 'Agregar, editar y dar de baja',
+    to: '/inventario',
     adminOnly: true,
-    disabled: true,
   },
   {
     title: 'Alertas de stock',

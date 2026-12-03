@@ -6,6 +6,8 @@ import { Header } from './components/organisms/Header';
 import { ProtectedRoute } from './components/organisms/ProtectedRoute';
 import { CustomersScreen } from './customers/components/CustomersScreen';
 import { CatalogSearchScreen } from './products/components/CatalogSearchScreen';
+import { FullCatalogScreen } from './products/components/FullCatalogScreen';
+import { ProductFormScreen } from './products/components/ProductFormScreen';
 import { EmployeesScreen } from './users/components/EmployeesScreen';
 
 export default function App() {
@@ -46,6 +48,30 @@ export default function App() {
                 element={
                   <ProtectedRoute allowedRoles={['administrador']}>
                     <EmployeesScreen />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/inventario"
+                element={
+                  <ProtectedRoute allowedRoles={['administrador']}>
+                    <FullCatalogScreen />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/producto-nuevo"
+                element={
+                  <ProtectedRoute allowedRoles={['administrador']}>
+                    <ProductFormScreen />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/inventario/:id/editar"
+                element={
+                  <ProtectedRoute allowedRoles={['administrador']}>
+                    <ProductFormScreen />
                   </ProtectedRoute>
                 }
               />

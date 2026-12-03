@@ -11,17 +11,24 @@ export function Header() {
   }
 
   const isHome = location.pathname === '/';
+  const isInventorySubpage =
+    location.pathname === '/producto-nuevo' || /^\/inventario\/\d+\/editar$/.test(location.pathname);
+  const backTo = isInventorySubpage ? '/inventario' : '/';
 
   const handleLogout = async () => {
     await logout();
     navigate('/login', { replace: true });
   };
 
-  const navLinkClass = (path: string) =>
-    `rounded-md px-2.5 py-1 text-sm font-medium transition-colors ${location.pathname === path
-      ? 'bg-ink text-white'
-      : 'text-ink hover:bg-black/10'
+  const isInventoryActive =
+    location.pathname === '/inventario' || isInventorySubpage;
+
+  const navLinkClass = (path: string, activeOverride?: boolean) => {
+    const isActive = activeOverride ?? location.pathname === path;
+    return `rounded-md px-2.5 py-1 text-sm font-medium transition-colors ${
+      isActive ? 'bg-ink text-white' : 'text-ink hover:bg-black/10'
     }`;
+  };
 
   return (
     <header className="bg-brand shadow-xs">
@@ -29,8 +36,8 @@ export function Header() {
         <div className="flex min-w-10 items-center">
           {!isHome ? (
             <Link
-              to="/"
-              aria-label="Volver al inicio"
+              to={backTo}
+              aria-label="Volver"
               className="inline-flex items-center justify-center rounded-md p-1.5 text-ink transition-colors hover:bg-black/10"
             >
               <svg
@@ -73,9 +80,14 @@ export function Header() {
               Clientes
             </Link>
             {user.role === 'administrador' && (
-              <Link to="/empleados" className={navLinkClass('/empleados')}>
-                Empleados
-              </Link>
+              <>
+                <Link to="/inventario" className={navLinkClass('/inventario', isInventoryActive)}>
+                  Inventario
+                </Link>
+                <Link to="/empleados" className={navLinkClass('/empleados')}>
+                  Empleados
+                </Link>
+              </>
             )}
           </nav>
 
