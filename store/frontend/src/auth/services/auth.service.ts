@@ -1,6 +1,11 @@
 import axios from 'axios';
 import { client } from '../../conf/axios';
-import type { AuthUser, LoginCredentials } from '../types/Auth';
+import type {
+  AuthUser,
+  ChangePasswordPayload,
+  ChangePasswordResponse,
+  LoginCredentials,
+} from '../types/Auth';
 
 export async function loginRequest(credentials: LoginCredentials): Promise<AuthUser> {
   const response = await client.post<AuthUser>('/auth/login', credentials);
@@ -17,6 +22,13 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     }
     throw err;
   }
+}
+
+export async function changePasswordRequest(
+  payload: ChangePasswordPayload
+): Promise<ChangePasswordResponse> {
+  const response = await client.patch<ChangePasswordResponse>('/auth/change-password', payload);
+  return response.data;
 }
 
 export async function logoutRequest(): Promise<void> {

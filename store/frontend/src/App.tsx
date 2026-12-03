@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/context/AuthContext';
+import { ChangePasswordScreen } from './auth/components/ChangePasswordScreen';
 import { HomeMenuScreen } from './auth/components/HomeMenuScreen';
 import { LoginScreen } from './auth/components/LoginScreen';
 import { Header } from './components/organisms/Header';
@@ -19,6 +20,14 @@ export default function App() {
           <main>
             <Routes>
               <Route path="/login" element={<LoginScreen />} />
+              <Route
+                path="/cambiar-contrasena"
+                element={
+                  <ProtectedRoute allowMustChangePassword>
+                    <ChangePasswordScreen />
+                  </ProtectedRoute>
+                }
+              />
               <Route
                 path="/"
                 element={

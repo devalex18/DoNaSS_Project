@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { client } from '../../conf/axios';
-import { getCurrentUser, loginRequest, logoutRequest } from '../services/auth.service';
-import type { AuthUser, LoginCredentials } from '../types/Auth';
+import {
+  changePasswordRequest,
+  getCurrentUser,
+  loginRequest,
+  logoutRequest,
+} from '../services/auth.service';
+import type { AuthUser, ChangePasswordPayload, LoginCredentials } from '../types/Auth';
 import { AuthContext } from './authContextInstance';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -60,6 +65,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return authenticatedUser;
   }, []);
 
+  const changePassword = useCallback(async (payload: ChangePasswordPayload) => {
+    const result = await changePasswordRequest(payload);
+    setUser(result.user);
+    return result;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await logoutRequest();
@@ -69,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshSession }}>
+    <AuthContext.Provider value={{ user, loading, login, changePassword, logout, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

@@ -14,6 +14,7 @@ export function Header() {
   const isInventorySubpage =
     location.pathname === '/producto-nuevo' || /^\/inventario\/\d+\/editar$/.test(location.pathname);
   const backTo = isInventorySubpage ? '/inventario' : '/';
+  const showBackArrow = !isHome && !user.mustChangePassword;
 
   const handleLogout = async () => {
     await logout();
@@ -34,7 +35,7 @@ export function Header() {
     <header className="bg-brand shadow-xs">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
         <div className="flex min-w-10 items-center">
-          {!isHome ? (
+          {showBackArrow ? (
             <Link
               to={backTo}
               aria-label="Volver"
@@ -62,34 +63,51 @@ export function Header() {
         </div>
 
         <Link
-          to="/"
+          to={user.mustChangePassword ? '/cambiar-contrasena' : '/'}
           className="font-julius text-xl tracking-wider text-ink no-underline sm:text-2xl"
         >
           DON NACHO
         </Link>
 
         <div className="flex items-center gap-2">
-          <nav className="hidden items-center gap-1 md:flex">
-            <Link to="/" className={navLinkClass('/')}>
-              Inicio
-            </Link>
-            <Link to="/catalogo" className={navLinkClass('/catalogo')}>
-              Catálogo
-            </Link>
-            <Link to="/clientes" className={navLinkClass('/clientes')}>
-              Clientes
-            </Link>
-            {user.role === 'administrador' && (
-              <>
-                <Link to="/inventario" className={navLinkClass('/inventario', isInventoryActive)}>
-                  Inventario
+          {!user.mustChangePassword && (
+            <>
+              <nav className="hidden items-center gap-1 md:flex">
+                <Link to="/" className={navLinkClass('/')}>
+                  Inicio
                 </Link>
-                <Link to="/empleados" className={navLinkClass('/empleados')}>
-                  Empleados
+                <Link to="/catalogo" className={navLinkClass('/catalogo')}>
+                  Catálogo
                 </Link>
-              </>
-            )}
-          </nav>
+                <Link to="/clientes" className={navLinkClass('/clientes')}>
+                  Clientes
+                </Link>
+                {user.role === 'administrador' && (
+                  <>
+                    <Link
+                      to="/inventario"
+                      className={navLinkClass('/inventario', isInventoryActive)}
+                    >
+                      Inventario
+                    </Link>
+                    <Link to="/empleados" className={navLinkClass('/empleados')}>
+                      Empleados
+                    </Link>
+                  </>
+                )}
+                <Link to="/cambiar-contrasena" className={navLinkClass('/cambiar-contrasena')}>
+                  Mi cuenta
+                </Link>
+              </nav>
+
+              <Link
+                to="/cambiar-contrasena"
+                className="rounded-md px-2 py-1 text-xs font-medium text-ink hover:bg-black/10 md:hidden"
+              >
+                Mi cuenta
+              </Link>
+            </>
+          )}
 
           <button
             type="button"

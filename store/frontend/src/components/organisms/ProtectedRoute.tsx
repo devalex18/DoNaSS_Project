@@ -5,22 +5,31 @@ import type { UserRole } from '../../auth/types/Auth';
 
 interface ProtectedRouteProps {
   allowedRoles?: UserRole[];
+  allowMustChangePassword?: boolean;
   children: ReactNode;
 }
 
-export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
+export function ProtectedRoute({
+  allowedRoles,
+  allowMustChangePassword = false,
+  children,
+}: ProtectedRouteProps) {
   const { user, loading } = useAuth();
 
   if (loading) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center text-sm text-stone-600">
-        Verificando sesion...
+        Verificando sesión...
       </div>
     );
   }
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (user.mustChangePassword && !allowMustChangePassword) {
+    return <Navigate to="/cambiar-contrasena" replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
