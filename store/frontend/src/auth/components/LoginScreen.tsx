@@ -14,7 +14,7 @@ export function LoginScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   if (!loading && user) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={user.mustChangePassword ? '/cambiar-contrasena' : '/'} replace />;
   }
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -23,8 +23,10 @@ export function LoginScreen() {
     setSubmitting(true);
 
     try {
-      await login({ email: email.trim(), password });
-      navigate('/', { replace: true });
+      const authenticatedUser = await login({ email: email.trim(), password });
+      navigate(authenticatedUser.mustChangePassword ? '/cambiar-contrasena' : '/', {
+        replace: true,
+      });
     } catch (err) {
       const apiError = extractApiError(err);
       setError(apiError.message);
