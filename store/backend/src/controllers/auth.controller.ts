@@ -5,7 +5,7 @@ import {
   getAuthenticatedUser,
 } from '../services/auth.service';
 import { serializeUser } from '../serializers/user.serializer';
-import { Role, SECURITY } from '../config/constants';
+import { Role, SECURITY, SESSION_COOKIE_OPTIONS } from '../config/constants';
 import { bumpSessionVersion, getSessionVersion } from '../middlewares/auth';
 
 export async function login(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -13,11 +13,24 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
     const { email, password } = req.body;
     const user = await authenticateUser(email, password);
 
-    req.session.userId = user.id;
-    req.session.role = user.role as Role;
-    req.session.sessionVersion = getSessionVersion(user.id);
+    req.session.regenerate((regenErr) => {
+      if (regenErr) {
+        next(regenErr);
+        return;
+      }
 
-    res.status(200).json(serializeUser(user));
+      req.session.userId = user.id;
+      req.session.role = user.role as Role;
+      req.session.sessionVersion = getSessionVersion(user.id);
+
+      req.session.save((saveErr) => {
+        if (saveErr) {
+          next(saveErr);
+          return;
+        }
+        res.status(200).json(serializeUser(user));
+      });
+    });
   } catch (err) {
     next(err);
   }
@@ -54,7 +67,7 @@ export async function changePassword(
 export function logout(req: Request, res: Response, next: NextFunction): void {
   req.session.destroy((err) => {
     if (err) return next(err);
-    res.clearCookie(SECURITY.SESSION_COOKIE_NAME);
+    res.clearCookie(SECURITY.SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
     res.status(200).json({ message: 'Sesión cerrada correctamente' });
   });
 }

@@ -1,4 +1,4 @@
-import { required } from './index';
+import config, { required } from './index';
 
 export const ROLES = Object.freeze({
   ADMIN: 'administrador',
@@ -18,6 +18,15 @@ export const SECURITY = Object.freeze({
   LOGIN_WINDOW_MS: loginWindowMin * 60 * 1000,
   LOGIN_MAX_ATTEMPTS: loginMaxAttempts,
   SESSION_COOKIE_NAME: 'store.sid',
+});
+
+const isProd = config.nodeEnv === 'production';
+
+export const SESSION_COOKIE_OPTIONS = Object.freeze({
+  httpOnly: true,
+  secure: isProd,
+  sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
+  path: '/',
 });
 
 export const SALE_TYPES = Object.freeze({
