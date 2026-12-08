@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { SECURITY, SESSION_COOKIE_OPTIONS } from '../config/constants';
 import { verifyActiveUserById } from '../services/user.service';
 
 const sessionVersionByUser = new Map<number, number>();
@@ -33,6 +34,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const activeUser = await verifyActiveUserById(req.session.userId);
     if (!activeUser) {
       req.session.destroy(() => {});
+      res.clearCookie(SECURITY.SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
       res.status(401).json({ message: 'Sesión inválida o usuario inactivo' });
       return;
     }
@@ -40,6 +42,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const currentVersion = getSessionVersion(activeUser.id);
     if ((req.session.sessionVersion ?? 0) < currentVersion) {
       req.session.destroy(() => {});
+      res.clearCookie(SECURITY.SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS);
       res.status(401).json({ message: 'Sesión invalidada por cambio de contraseña' });
       return;
     }

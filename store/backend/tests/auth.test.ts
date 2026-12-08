@@ -267,4 +267,31 @@ describe('Autenticación (/api/auth)', () => {
       .set('Cookie', cookieB);
     expect(sessionBRes.status).toBe(401);
   });
+
+  it('GET /api/auth/me sin sesión no emite cookie Set-Cookie antes de iniciar sesión', async () => {
+    const res = await request(app).get('/api/auth/me');
+    expect(res.status).toBe(401);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('POST /api/auth/login regenera el ID de sesión para prevenir Session Fixation', async () => {
+    const firstCookie = await getSessionCookie(mockAdminUser);
+    const oldSid = firstCookie[0]?.split(';')[0];
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    const secondLogin = await request(app)
+      .post('/api/auth/login')
+      .set('Cookie', firstCookie)
+      .send({
+        email: TEST_ENV.adminEmail,
+        password: TEST_ENV.adminPassword,
+      });
+
+    expect(secondLogin.status).toBe(200);
+    const newCookies = secondLogin.headers['set-cookie'];
+    expect(newCookies).toBeDefined();
+    const newSid = (Array.isArray(newCookies) ? newCookies[0] : newCookies)?.split(';')[0];
+    expect(newSid).toBeDefined();
+    expect(newSid).not.toBe(oldSid);
+  });
 });

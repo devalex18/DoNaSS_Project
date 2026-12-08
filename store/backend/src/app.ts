@@ -3,11 +3,15 @@ import session from 'express-session';
 import helmet from 'helmet';
 import cors from 'cors';
 import config from './config';
-import { SECURITY } from './config/constants';
+import { SECURITY, SESSION_COOKIE_OPTIONS } from './config/constants';
 import routes from './routes';
 import { errorHandler } from './middlewares/errorHandler';
 
 const app = express();
+
+if (config.nodeEnv === 'production') {
+  app.set('trust proxy', 1);
+}
 
 app.use(helmet());
 app.use(
@@ -26,9 +30,7 @@ app.use(
     saveUninitialized: false,
     rolling: true,
     cookie: {
-      httpOnly: true,
-      secure: config.nodeEnv === 'production',
-      sameSite: 'lax',
+      ...SESSION_COOKIE_OPTIONS,
       maxAge: SECURITY.SESSION_TIMEOUT_MS,
     },
   })
