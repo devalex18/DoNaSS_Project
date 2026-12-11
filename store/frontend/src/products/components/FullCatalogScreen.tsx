@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { extractApiError } from '../../conf/axios';
 import { Alert } from '../../components/atoms/Alert';
-import { getFullCatalog } from '../services/products.service';
+import { deactivateProduct, getFullCatalog, reactivateProduct } from '../services/products.service';
 import {
+  DEACTIVATION_REASON_LABELS,
   DEPARTMENTS,
   type CatalogPagination,
   type CatalogSortField,
+  type DeactivationReason,
   type FullCatalogQuery,
   type ProductItem,
   type SortOrder,
@@ -37,6 +39,10 @@ export function FullCatalogScreen() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+  const [deactivatingProduct, setDeactivatingProduct] = useState<ProductItem | null>(null);
+  const [selectedReason, setSelectedReason] = useState<DeactivationReason>('sin_surtido');
+  const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
   const loadCatalog = useCallback(async (query: FullCatalogQuery) => {
     setLoading(true);
@@ -147,6 +153,63 @@ export function FullCatalogScreen() {
     });
   };
 
+  const openDeactivatePanel = (product: ProductItem) => {
+    setDeactivatingProduct(product);
+    setSelectedReason('sin_surtido');
+    setError('');
+    setSuccessMessage('');
+  };
+
+  const handleConfirmDeactivate = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!deactivatingProduct) return;
+
+    setActionLoadingId(deactivatingProduct.id);
+    setError('');
+    setSuccessMessage('');
+
+    try {
+      const updated = await deactivateProduct(deactivatingProduct.id, selectedReason);
+      setDeactivatingProduct(null);
+      setSuccessMessage(`Prenda "${updated.name}" (${updated.sku}) dada de baja correctamente.`);
+      await loadCatalog({
+        q,
+        department,
+        includeInactive,
+        page: pagination.page,
+        sortBy,
+        sortOrder,
+      });
+    } catch (err) {
+      setError(extractApiError(err).message);
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleReactivate = async (product: ProductItem) => {
+    setActionLoadingId(product.id);
+    setError('');
+    setSuccessMessage('');
+
+    try {
+      const updated = await reactivateProduct(product.id);
+      setSuccessMessage(`Prenda "${updated.name}" (${updated.sku}) reactivada correctamente.`);
+      await loadCatalog({
+        q,
+        department,
+        includeInactive,
+        page: pagination.page,
+        sortBy,
+        sortOrder,
+      });
+    } catch (err) {
+      setError(extractApiError(err).message);
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
   const renderSortLabel = (label: string, field: CatalogSortField) => {
     const active = sortBy === field;
     return (
@@ -252,6 +315,66 @@ export function FullCatalogScreen() {
       </form>
 
       {error && <Alert variant="error" message={error} />}
+      {successMessage && <Alert variant="success" message={successMessage} />}
+
+      {deactivatingProduct && (
+        <form
+          onSubmit={handleConfirmDeactivate}
+          noValidate
+          className="rounded-xl border border-red-200 bg-red-50/40 p-4 shadow-xs"
+        >
+          <div className="space-y-3">
+            <div>
+              <h2 className="text-base font-semibold text-ink">
+                Dar de baja prenda: {deactivatingProduct.name} ({deactivatingProduct.sku})
+              </h2>
+              <p className="mt-1 text-xs text-stone-600">
+                La prenda dejará de aparecer en búsquedas y ventas nuevas, pero su historial de
+                ventas y tickets anteriores se mantendrá intacto.
+              </p>
+            </div>
+
+            <div className="max-w-sm">
+              <label
+                htmlFor="deactivate-reason"
+                className="mb-1 block text-sm font-medium text-ink"
+              >
+                Motivo de baja *
+              </label>
+              <select
+                id="deactivate-reason"
+                value={selectedReason}
+                onChange={(e) => setSelectedReason(e.target.value as DeactivationReason)}
+                className="w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-red-200 focus:outline-none"
+              >
+                {Object.entries(DEACTIVATION_REASON_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={actionLoadingId === deactivatingProduct.id}
+                className="cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+              >
+                {actionLoadingId === deactivatingProduct.id ? 'Procesando...' : 'Confirmar baja'}
+              </button>
+              <button
+                type="button"
+                disabled={actionLoadingId === deactivatingProduct.id}
+                onClick={() => setDeactivatingProduct(null)}
+                className="cursor-pointer rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-stone-50 disabled:opacity-60"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
 
       <div className="rounded-xl border border-stone-200 bg-white shadow-xs">
         {loading ? (
@@ -326,14 +449,42 @@ export function FullCatalogScreen() {
                       >
                         {product.isActive ? 'Activo' : 'Inactivo'}
                       </span>
+                      {!product.isActive && product.deactivationReason && (
+                        <div className="mt-1 text-[11px] text-stone-500">
+                          {DEACTIVATION_REASON_LABELS[
+                            product.deactivationReason as DeactivationReason
+                          ] ?? product.deactivationReason}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Link
-                        to={`/inventario/${product.id}/editar`}
-                        className="inline-block rounded-lg border border-brand bg-white px-2.5 py-1 text-xs font-medium text-ink no-underline hover:bg-amber-50"
-                      >
-                        Editar
-                      </Link>
+                      <div className="flex justify-end gap-1.5">
+                        <Link
+                          to={`/inventario/${product.id}/editar`}
+                          className="inline-block rounded-lg border border-brand bg-white px-2.5 py-1 text-xs font-medium text-ink no-underline hover:bg-amber-50"
+                        >
+                          Editar
+                        </Link>
+                        {product.isActive ? (
+                          <button
+                            type="button"
+                            disabled={actionLoadingId === product.id}
+                            onClick={() => openDeactivatePanel(product)}
+                            className="cursor-pointer rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Dar de baja
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={actionLoadingId === product.id}
+                            onClick={() => handleReactivate(product)}
+                            className="cursor-pointer rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {actionLoadingId === product.id ? 'Reactivando...' : 'Reactivar'}
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

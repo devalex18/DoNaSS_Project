@@ -48,4 +48,12 @@ export const PAYMENT_METHODS = Object.freeze({
 
 export const LAYAWAY_DAYS = 30;
 
+export const DEACTIVATION_REASONS = Object.freeze({
+  NO_SUPPLY: 'sin_surtido',
+  LOW_DEMAND: 'baja_demanda',
+  OTHER: 'otro',
+} as const);
+
+export type DeactivationReason = (typeof DEACTIVATION_REASONS)[keyof typeof DEACTIVATION_REASONS];
+
 export const STORE_TICKET_POLICY = 'No se aceptan devoluciones ni reembolsos. Sólo cambios con etiquetas, en buen estado y presentando este ticket. Los apartados no liquidados vencen a los 30 días con pérdida del anticipo.';
