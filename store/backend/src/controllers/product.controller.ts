@@ -5,6 +5,8 @@ import {
   getProductById,
   createProduct,
   updateProduct,
+  deactivateProduct,
+  reactivateProduct,
 } from '../services/product.service';
 
 import { httpError } from '../config/httpError';
@@ -80,6 +82,30 @@ export async function update(req: Request, res: Response, next: NextFunction): P
     const userId = req.user ? req.user.id : null;
     const userRole = req.user?.role ?? ROLES.ADMIN;
     const updated = await updateProduct(id, req.body, userId);
+
+    res.status(200).json(serializeProduct(updated, userRole));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deactivate(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const id = parseProductId(req.params.id);
+    const userRole = req.user?.role ?? ROLES.ADMIN;
+    const updated = await deactivateProduct(id, req.body.reason);
+
+    res.status(200).json(serializeProduct(updated, userRole));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function reactivate(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const id = parseProductId(req.params.id);
+    const userRole = req.user?.role ?? ROLES.ADMIN;
+    const updated = await reactivateProduct(id);
 
     res.status(200).json(serializeProduct(updated, userRole));
   } catch (err) {

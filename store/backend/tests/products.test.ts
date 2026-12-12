@@ -12,6 +12,7 @@ vi.mock('../src/config/db', () => ({
       findUnique: vi.fn(),
       count: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
     },
     $transaction: vi.fn(),
   },
@@ -343,5 +344,140 @@ describe('Productos (/api/products)', () => {
     expect(res.status).toBe(200);
     expect(res.body.sku).toBe('DN-JNS-001');
     expect(res.body.variants[0].availableStock).toBe(4);
+  });
+
+  it('PATCH /api/products/:id/deactivate y /reactivate rechazan a empleados con 403 (CAS-11)', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(mockEmployeeUser as any)
+      .mockResolvedValueOnce(mockEmployeeUser as any);
+
+    const resDeactivate = await request(app)
+      .patch('/api/products/1/deactivate')
+      .set('Cookie', empCookie)
+      .send({ reason: 'sin_surtido' });
+    expect(resDeactivate.status).toBe(403);
+
+    const resReactivate = await request(app)
+      .patch('/api/products/1/reactivate')
+      .set('Cookie', empCookie);
+    expect(resReactivate.status).toBe(403);
+  });
+
+  it('PATCH /api/products/:id/deactivate rechaza con 422 cuando falta o es invalido el motivo', async () => {
+    const adminCookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(mockAdminUser as any)
+      .mockResolvedValueOnce(mockAdminUser as any);
+
+    const resMissing = await request(app)
+      .patch('/api/products/1/deactivate')
+      .set('Cookie', adminCookie)
+      .send({});
+    expect(resMissing.status).toBe(422);
+    expect(resMissing.body.errors.some((e: any) => e.field === 'reason')).toBe(true);
+
+    const resInvalid = await request(app)
+      .patch('/api/products/1/deactivate')
+      .set('Cookie', adminCookie)
+      .send({ reason: 'invalido' });
+    expect(resInvalid.status).toBe(422);
+    expect(resInvalid.body.errors.some((e: any) => e.field === 'reason')).toBe(true);
+  });
+
+  it('PATCH /api/products/:id/deactivate da de baja un producto activo con motivo valido (200) y rechaza si ya esta inactivo (409)', async () => {
+    const adminCookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique)
+      .mockResolvedValueOnce(mockAdminUser as any)
+      .mockResolvedValueOnce(mockAdminUser as any);
+
+    const activeProduct = {
+      id: 1,
+      sku: 'DN-JNS-001',
+      name: 'Jeans Slim',
+      brand: 'Levis',
+      category: 'Pantalones',
+      department: 'Caballeros',
+      price: 520,
+      minStock: 2,
+      isActive: true,
+      deactivationReason: null,
+      deactivatedAt: null,
+      supplierId: null,
+      supplier: null,
+      variants: [{ id: 10, productId: 1, size: '32', color: 'Azul', stock: 5, reservedStock: 0, defectiveStock: 0 }],
+    };
+
+    vi.mocked(prisma.product.findUnique)
+      .mockResolvedValueOnce(activeProduct as any)
+      .mockResolvedValueOnce({
+        ...activeProduct,
+        isActive: false,
+        deactivationReason: 'sin_surtido',
+        deactivatedAt: new Date(),
+      } as any);
+
+    vi.mocked(prisma.product.update).mockResolvedValueOnce({
+      ...activeProduct,
+      isActive: false,
+      deactivationReason: 'sin_surtido',
+      deactivatedAt: new Date(),
+    } as any);
+
+    const res = await request(app)
+      .patch('/api/products/1/deactivate')
+      .set('Cookie', adminCookie)
+      .send({ reason: 'sin_surtido' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.isActive).toBe(false);
+    expect(res.body.deactivationReason).toBe('sin_surtido');
+    expect(res.body.deactivatedAt).toBeTruthy();
+
+    const resConflict = await request(app)
+      .patch('/api/products/1/deactivate')
+      .set('Cookie', adminCookie)
+      .send({ reason: 'baja_demanda' });
+
+    expect(resConflict.status).toBe(409);
+  });
+
+  it('PATCH /api/products/:id/reactivate reactiva un producto inactivo (200)', async () => {
+    const adminCookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+
+    const inactiveProduct = {
+      id: 1,
+      sku: 'DN-JNS-001',
+      name: 'Jeans Slim',
+      brand: 'Levis',
+      category: 'Pantalones',
+      department: 'Caballeros',
+      price: 520,
+      minStock: 2,
+      isActive: false,
+      deactivationReason: 'sin_surtido',
+      deactivatedAt: new Date(),
+      supplierId: null,
+      supplier: null,
+      variants: [{ id: 10, productId: 1, size: '32', color: 'Azul', stock: 5, reservedStock: 0, defectiveStock: 0 }],
+    };
+
+    vi.mocked(prisma.product.findUnique).mockResolvedValueOnce(inactiveProduct as any);
+    vi.mocked(prisma.product.update).mockResolvedValueOnce({
+      ...inactiveProduct,
+      isActive: true,
+      deactivationReason: null,
+      deactivatedAt: null,
+    } as any);
+
+    const res = await request(app)
+      .patch('/api/products/1/reactivate')
+      .set('Cookie', adminCookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.isActive).toBe(true);
+    expect(res.body.deactivationReason).toBeNull();
+    expect(res.body.deactivatedAt).toBeNull();
   });
 });

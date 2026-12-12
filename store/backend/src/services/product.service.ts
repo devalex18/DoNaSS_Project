@@ -8,7 +8,10 @@ import {
   findDuplicateProduct,
   createProductRecord,
   updateProductWithAudit,
+  deactivateProductRecord,
+  reactivateProductRecord,
 } from '../models/product.model';
+import { DeactivationReason } from '../config/constants';
 import { httpError } from '../config/httpError';
 import {
   CatalogQuery,
@@ -180,4 +183,31 @@ export async function updateProduct(
   }
 
   return updateProductWithAudit(id, currentProduct, data, userId);
+}
+
+export async function deactivateProduct(
+  id: number,
+  reason: DeactivationReason
+): Promise<ProductWithRelations> {
+  const product = await findProductById(id);
+  if (!product) {
+    throw httpError(404, 'Producto no encontrado');
+  }
+  if (!product.isActive) {
+    throw httpError(409, 'El producto ya está inactivo');
+  }
+
+  return deactivateProductRecord(id, reason);
+}
+
+export async function reactivateProduct(id: number): Promise<ProductWithRelations> {
+  const product = await findProductById(id);
+  if (!product) {
+    throw httpError(404, 'Producto no encontrado');
+  }
+  if (product.isActive) {
+    throw httpError(409, 'El producto ya está activo');
+  }
+
+  return reactivateProductRecord(id);
 }

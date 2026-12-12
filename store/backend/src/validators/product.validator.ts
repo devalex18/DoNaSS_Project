@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEACTIVATION_REASONS } from '../config/constants';
 
 const noHtml = (val: string): boolean => !/<[^>]*>/g.test(val);
 
@@ -175,7 +176,23 @@ export const fullCatalogQuerySchema = z
   })
   .strict();
 
+export const deactivateProductSchema = z
+  .object({
+    reason: z.enum(
+      [
+        DEACTIVATION_REASONS.NO_SUPPLY,
+        DEACTIVATION_REASONS.LOW_DEMAND,
+        DEACTIVATION_REASONS.OTHER,
+      ],
+      {
+        errorMap: () => ({ message: 'Selecciona un motivo de baja válido' }),
+      }
+    ),
+  })
+  .strict();
+
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+export type DeactivateProductInput = z.infer<typeof deactivateProductSchema>;
 export type SearchProductsQuery = z.infer<typeof searchProductsQuerySchema>;
 export type CatalogQuery = z.infer<typeof fullCatalogQuerySchema>;

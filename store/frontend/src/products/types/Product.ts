@@ -1,5 +1,13 @@
 export const DEPARTMENTS = ['Damas', 'Caballeros', 'Unisex'] as const;
 
+export type DeactivationReason = 'sin_surtido' | 'baja_demanda' | 'otro';
+
+export const DEACTIVATION_REASON_LABELS: Record<DeactivationReason, string> = {
+  sin_surtido: 'Sin surtido del proveedor',
+  baja_demanda: 'Baja demanda',
+  otro: 'Otro',
+};
+
 export interface SupplierSummary {
   id: number;
   name: string;
@@ -31,6 +39,8 @@ export interface ProductItem {
   variants: ProductVariant[];
   supplierId?: number | null;
   supplier?: SupplierSummary | null;
+  deactivationReason?: string | null;
+  deactivatedAt?: string | null;
 }
 
 export interface ProductSearchFilters {

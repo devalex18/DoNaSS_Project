@@ -240,3 +240,30 @@ export async function updateProductWithAudit(
     });
   });
 }
+
+export async function deactivateProductRecord(
+  id: number,
+  reason: string
+): Promise<ProductWithRelations> {
+  return prisma.product.update({
+    where: { id },
+    data: {
+      isActive: false,
+      deactivationReason: reason,
+      deactivatedAt: new Date(),
+    },
+    include: PRODUCT_INCLUDE,
+  });
+}
+
+export async function reactivateProductRecord(id: number): Promise<ProductWithRelations> {
+  return prisma.product.update({
+    where: { id },
+    data: {
+      isActive: true,
+      deactivationReason: null,
+      deactivatedAt: null,
+    },
+    include: PRODUCT_INCLUDE,
+  });
+}

@@ -1,6 +1,7 @@
 import { client } from '../../conf/axios';
 import type {
   CreateProductPayload,
+  DeactivationReason,
   FullCatalogQuery,
   FullCatalogResponse,
   ProductItem,
@@ -58,5 +59,18 @@ export async function updateProduct(
   payload: UpdateProductPayload
 ): Promise<ProductItem> {
   const response = await client.patch<ProductItem>(`/products/${id}`, payload);
+  return response.data;
+}
+
+export async function deactivateProduct(
+  id: number,
+  reason: DeactivationReason
+): Promise<ProductItem> {
+  const response = await client.patch<ProductItem>(`/products/${id}/deactivate`, { reason });
+  return response.data;
+}
+
+export async function reactivateProduct(id: number): Promise<ProductItem> {
+  const response = await client.patch<ProductItem>(`/products/${id}/reactivate`);
   return response.data;
 }

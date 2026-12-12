@@ -37,6 +37,8 @@ export interface PublicProductDto {
     variants: PublicVariantDto[];
     supplierId?: number | null;
     supplier?: PublicSupplierSummaryDto | null;
+    deactivationReason?: string | null;
+    deactivatedAt?: Date | null;
 }
 
 export function serializeVariant(variant: Variant): PublicVariantDto {
@@ -82,6 +84,8 @@ export function serializeProduct(
             isActive: product.supplier.isActive,
         }
         : null;
+        base.deactivationReason = product.deactivationReason ?? null;
+        base.deactivatedAt = product.deactivatedAt ?? null;
     }
 
     return base;
