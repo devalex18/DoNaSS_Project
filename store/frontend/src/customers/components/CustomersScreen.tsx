@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { extractApiError } from '../../conf/axios';
 import { Alert } from '../../components/atoms/Alert';
+import { listSales } from '../../sales/services/sales.service';
+import type { SaleDto } from '../../sales/types/Sale';
 import { createCustomer, getCustomerById, listCustomers } from '../services/customers.service';
 import type { Customer } from '../types/Customer';
+
+function formatCurrency(amount: number): string {
+  return new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+  }).format(amount);
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('es-MX', { dateStyle: 'medium' });
+}
 
 export function CustomersScreen() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -18,6 +32,7 @@ export function CustomersScreen() {
   const [formSuccess, setFormSuccess] = useState('');
 
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [customerSales, setCustomerSales] = useState<SaleDto[]>([]);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   const loadCustomers = useCallback(async (q?: string) => {
@@ -85,8 +100,12 @@ export function CustomersScreen() {
     setLoadingDetail(true);
     setListError('');
     try {
-      const detail = await getCustomerById(id);
+      const [detail, sales] = await Promise.all([
+        getCustomerById(id),
+        listSales({ customerId: id }),
+      ]);
       setSelectedCustomer(detail);
+      setCustomerSales(sales);
     } catch (err) {
       setListError(extractApiError(err).message);
     } finally {
@@ -266,16 +285,65 @@ export function CustomersScreen() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSelectedCustomer(null)}
+                  onClick={() => {
+                    setSelectedCustomer(null);
+                    setCustomerSales([]);
+                  }}
                   className="cursor-pointer rounded-lg border border-brand bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-amber-50"
                 >
                   Cerrar
                 </button>
               </div>
-              <p className="mt-3 rounded-lg bg-stone-50 p-2.5 text-xs text-stone-600">
-                El historial de compras y apartados estará disponible en esta vista cuando se
-                implemente el módulo de ventas (S1).
-              </p>
+              {customerSales.length === 0 ? (
+                <p className="mt-3 rounded-lg bg-stone-50 p-2.5 text-xs text-stone-600">
+                  Este cliente aún no tiene ventas ni apartados registrados.
+                </p>
+              ) : (
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-stone-200 bg-stone-50 font-semibold text-ink uppercase">
+                        <th className="px-3 py-2">Folio</th>
+                        <th className="px-3 py-2">Tipo</th>
+                        <th className="px-3 py-2">Estado</th>
+                        <th className="px-3 py-2">Total</th>
+                        <th className="px-3 py-2">Saldo</th>
+                        <th className="px-3 py-2">Vencimiento</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200">
+                      {customerSales.map((sale) => (
+                        <tr key={sale.id} className="hover:bg-amber-50/30">
+                          <td className="px-3 py-2 font-mono font-semibold text-ink">
+                            <Link to={`/ticket/${sale.id}`} className="hover:underline">
+                              {sale.folio}
+                            </Link>
+                          </td>
+                          <td className="px-3 py-2 capitalize text-stone-700">{sale.type}</td>
+                          <td className="px-3 py-2 capitalize text-stone-700">{sale.status}</td>
+                          <td className="px-3 py-2 font-medium text-ink">
+                            {formatCurrency(sale.total)}
+                          </td>
+                          <td className="px-3 py-2 font-semibold text-ink">
+                            {formatCurrency(sale.balance)}
+                          </td>
+                          <td className="px-3 py-2 text-stone-600">
+                            {sale.dueDate
+                              ? `${formatDate(sale.dueDate)}${
+                                  sale.balance > 0 && sale.daysLeft !== null
+                                    ? sale.daysLeft < 0
+                                      ? ' (Vencido)'
+                                      : ` (${sale.daysLeft}d)`
+                                    : ''
+                                }`
+                              : '-'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </div>

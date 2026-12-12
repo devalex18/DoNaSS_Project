@@ -79,6 +79,9 @@ export function Header() {
                 <Link to="/venta-nueva" className={navLinkClass('/venta-nueva')}>
                   Nueva venta
                 </Link>
+                <Link to="/apartados" className={navLinkClass('/apartados')}>
+                  Apartados
+                </Link>
                 <Link to="/catalogo" className={navLinkClass('/catalogo')}>
                   Catálogo
                 </Link>

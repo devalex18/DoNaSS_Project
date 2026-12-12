@@ -364,4 +364,272 @@ describe('Ventas y Apartados (/api/sales)', () => {
     expect(adminAllowed.status).toBe(200);
     expect(adminAllowed.body.folio).toBe('V-20261202-9999');
   });
+
+  it('POST /api/sales/:id/payments rechaza con 422 transferencia sin referencia o abono mayor al saldo pendiente', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+    const missingRef = await request(app)
+      .post('/api/sales/101/payments')
+      .set('Cookie', empCookie)
+      .send({ method: 'transferencia', amount: 50 });
+
+    expect(missingRef.status).toBe(422);
+    expect(missingRef.body.errors.some((e: any) => e.field === 'reference')).toBe(true);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback: any) => {
+      const tx = {
+        sale: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 101,
+            customerId: 1,
+            userId: mockEmployeeUser.id,
+            folio: 'A-20261202-ABCD',
+            type: 'apartado',
+            status: 'apartado',
+            isShipping: false,
+            total: 250,
+            createdAt: new Date(),
+            dueDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+            customer: { id: 1, name: 'Ana López', phone: '4491234567' },
+            user: { id: mockEmployeeUser.id, name: mockEmployeeUser.name },
+            items: [{ id: 1, saleId: 101, variantId: 10, quantity: 1, unitPrice: 250, subtotal: 250, variant: baseVariant }],
+            payments: [{ id: 1, saleId: 101, userId: mockEmployeeUser.id, amount: 100, method: 'efectivo', reference: null, paidAt: new Date() }],
+          }),
+        },
+      };
+      return callback(tx);
+    });
+
+    const overpay = await request(app)
+      .post('/api/sales/101/payments')
+      .set('Cookie', empCookie)
+      .send({ method: 'efectivo', amount: 200 });
+
+    expect(overpay.status).toBe(422);
+  });
+
+  it('POST /api/sales/:id/payments rechaza con 409 abonos en un apartado vencido', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback: any) => {
+      const tx = {
+        sale: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 101,
+            customerId: 1,
+            userId: mockEmployeeUser.id,
+            folio: 'A-20261101-EXP',
+            type: 'apartado',
+            status: 'apartado',
+            isShipping: false,
+            total: 250,
+            createdAt: new Date(Date.now() - 32 * 24 * 60 * 60 * 1000),
+            dueDate: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+            customer: { id: 1, name: 'Ana López', phone: '4491234567' },
+            user: { id: mockEmployeeUser.id, name: mockEmployeeUser.name },
+            items: [],
+            payments: [{ id: 1, saleId: 101, userId: mockEmployeeUser.id, amount: 100, method: 'efectivo', reference: null, paidAt: new Date() }],
+          }),
+        },
+      };
+      return callback(tx);
+    });
+
+    const res = await request(app)
+      .post('/api/sales/101/payments')
+      .set('Cookie', empCookie)
+      .send({ method: 'efectivo', amount: 50 });
+
+    expect(res.status).toBe(409);
+  });
+
+  it('POST /api/sales/:id/payments registra abono parcial y luego liquida el apartado cambiando estado a pagada (201)', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    const futureDue = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
+
+    const layawayBase = {
+      id: 101,
+      customerId: 1,
+      userId: mockEmployeeUser.id,
+      folio: 'A-20261202-ABCD',
+      type: 'apartado',
+      status: 'apartado',
+      isShipping: false,
+      total: 250,
+      createdAt: new Date(),
+      dueDate: futureDue,
+      customer: { id: 1, name: 'Ana López', phone: '4491234567' },
+      user: { id: mockEmployeeUser.id, name: mockEmployeeUser.name },
+      items: [{ id: 1, saleId: 101, variantId: 10, quantity: 1, unitPrice: 250, subtotal: 250, variant: baseVariant }],
+    };
+
+    const payment1 = { id: 1, saleId: 101, userId: mockEmployeeUser.id, amount: 100, method: 'efectivo', reference: null, paidAt: new Date() };
+    const payment2 = { id: 2, saleId: 101, userId: mockEmployeeUser.id, amount: 50, method: 'transferencia', reference: 'TRF-111', paidAt: new Date() };
+    const payment3 = { id: 3, saleId: 101, userId: mockEmployeeUser.id, amount: 100, method: 'efectivo', reference: null, paidAt: new Date() };
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback: any) => {
+      const findUniqueMock = vi
+        .fn()
+        .mockResolvedValueOnce({ ...layawayBase, payments: [payment1] })
+        .mockResolvedValueOnce({ ...layawayBase, payments: [payment1, payment2] });
+      const tx = {
+        sale: { findUnique: findUniqueMock, update: vi.fn() },
+        payment: { create: vi.fn().mockResolvedValue(payment2) },
+      };
+      return callback(tx);
+    });
+
+    const partialRes = await request(app)
+      .post('/api/sales/101/payments')
+      .set('Cookie', empCookie)
+      .send({ method: 'transferencia', amount: 50, reference: 'TRF-111' });
+
+    expect(partialRes.status).toBe(201);
+    expect(partialRes.body.status).toBe('apartado');
+    expect(partialRes.body.paidAmount).toBe(150);
+    expect(partialRes.body.balance).toBe(100);
+    expect(partialRes.body.paymentStatus).toBe('parcial');
+    expect(partialRes.body.daysLeft).toBeGreaterThanOrEqual(14);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+    const saleUpdateMock = vi.fn().mockResolvedValue({});
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback: any) => {
+      const findUniqueMock = vi
+        .fn()
+        .mockResolvedValueOnce({ ...layawayBase, payments: [payment1, payment2] })
+        .mockResolvedValueOnce({
+          ...layawayBase,
+          status: 'pagada',
+          payments: [payment1, payment2, payment3],
+        });
+      const tx = {
+        sale: { findUnique: findUniqueMock, update: saleUpdateMock },
+        payment: { create: vi.fn().mockResolvedValue(payment3) },
+      };
+      return callback(tx);
+    });
+
+    const finalRes = await request(app)
+      .post('/api/sales/101/payments')
+      .set('Cookie', empCookie)
+      .send({ method: 'efectivo', amount: 100 });
+
+    expect(finalRes.status).toBe(201);
+    expect(finalRes.body.status).toBe('pagada');
+    expect(finalRes.body.paidAmount).toBe(250);
+    expect(finalRes.body.balance).toBe(0);
+    expect(finalRes.body.paymentStatus).toBe('pagada');
+    expect(saleUpdateMock).toHaveBeenCalledWith({
+      where: { id: 101 },
+      data: { status: 'pagada' },
+    });
+  });
+
+  it('PATCH /api/sales/:id/deliver rechaza con 409 si el apartado aún tiene saldo pendiente', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback: any) => {
+      const tx = {
+        sale: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 101,
+            customerId: 1,
+            userId: mockEmployeeUser.id,
+            folio: 'A-20261202-ABCD',
+            type: 'apartado',
+            status: 'apartado',
+            isShipping: false,
+            total: 250,
+            createdAt: new Date(),
+            dueDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+            customer: { id: 1, name: 'Ana López', phone: '4491234567' },
+            user: { id: mockEmployeeUser.id, name: mockEmployeeUser.name },
+            items: [],
+            payments: [],
+          }),
+        },
+      };
+      return callback(tx);
+    });
+
+    const res = await request(app)
+      .patch('/api/sales/101/deliver')
+      .set('Cookie', empCookie);
+
+    expect(res.status).toBe(409);
+  });
+
+  it('PATCH /api/sales/:id/deliver marca apartado liquidado como entregado (200), descuenta stock y reservedStock', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+
+    const variantUpdateMock = vi.fn().mockResolvedValue({});
+    const movementCreateMock = vi.fn().mockResolvedValue({});
+
+    const paidLayaway = {
+      id: 101,
+      customerId: 1,
+      userId: mockEmployeeUser.id,
+      folio: 'A-20261202-ABCD',
+      type: 'apartado',
+      status: 'pagada',
+      isShipping: false,
+      total: 250,
+      createdAt: new Date(),
+      dueDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+      customer: { id: 1, name: 'Ana López', phone: '4491234567' },
+      user: { id: mockEmployeeUser.id, name: mockEmployeeUser.name },
+      items: [
+        {
+          id: 1,
+          saleId: 101,
+          variantId: 10,
+          quantity: 1,
+          unitPrice: 250,
+          subtotal: 250,
+          variant: baseVariant,
+        },
+      ],
+      payments: [
+        { id: 1, saleId: 101, userId: mockEmployeeUser.id, amount: 250, method: 'efectivo', reference: null, paidAt: new Date() },
+      ],
+    };
+
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (callback: any) => {
+      const tx = {
+        sale: {
+          findUnique: vi.fn().mockResolvedValue(paidLayaway),
+          update: vi.fn().mockResolvedValue({ ...paidLayaway, status: 'entregada' }),
+        },
+        variant: { update: variantUpdateMock },
+        stockMovement: { create: movementCreateMock },
+      };
+      return callback(tx);
+    });
+
+    const res = await request(app)
+      .patch('/api/sales/101/deliver')
+      .set('Cookie', empCookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('entregada');
+    expect(variantUpdateMock).toHaveBeenCalledWith({
+      where: { id: 10 },
+      data: { stock: { decrement: 1 }, reservedStock: { decrement: 1 } },
+    });
+    expect(movementCreateMock).toHaveBeenCalledWith({
+      data: {
+        variantId: 10,
+        userId: mockEmployeeUser.id,
+        previousValue: 5,
+        newValue: 4,
+        reason: 'venta',
+      },
+    });
+  });
 });

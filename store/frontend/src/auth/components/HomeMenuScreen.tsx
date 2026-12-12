@@ -23,7 +23,7 @@ const MENU_OPTIONS: MenuOption[] = [
   {
     title: 'Apartados',
     description: 'Abonos y fechas de vencimiento',
-    disabled: true,
+    to: '/apartados',
   },
   {
     title: 'Clientes',

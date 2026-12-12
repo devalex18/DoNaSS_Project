@@ -1,7 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
 import { httpError } from '../config/httpError';
 import { serializeSale, serializeSaleList } from '../serializers/sale.serializer';
-import { getSaleById, listSales, registerSale } from '../services/sale.service';
+import {
+  addSalePayment,
+  deliverLayaway,
+  getSaleById,
+  listSales,
+  registerSale,
+} from '../services/sale.service';
+import { ListSalesQuery } from '../validators/sale.validator';
 
 function parseSaleId(rawId: string | undefined): number {
   const id = Number(rawId);
@@ -22,7 +29,8 @@ export async function create(req: Request, res: Response, next: NextFunction): P
 
 export async function list(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const sales = await listSales(req.user!);
+    const filters = (res.locals.validatedQuery ?? {}) as ListSalesQuery;
+    const sales = await listSales(req.user!, filters);
     res.status(200).json(serializeSaleList(sales));
   } catch (err) {
     next(err);
@@ -33,6 +41,26 @@ export async function getById(req: Request, res: Response, next: NextFunction): 
   try {
     const id = parseSaleId(req.params.id);
     const sale = await getSaleById(id, req.user!);
+    res.status(200).json(serializeSale(sale));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function addPayment(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const id = parseSaleId(req.params.id);
+    const sale = await addSalePayment(id, req.body, req.user!.id);
+    res.status(201).json(serializeSale(sale));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deliver(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const id = parseSaleId(req.params.id);
+    const sale = await deliverLayaway(id, req.user!.id);
     res.status(200).json(serializeSale(sale));
   } catch (err) {
     next(err);

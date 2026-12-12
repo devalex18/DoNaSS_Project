@@ -10,6 +10,7 @@ import { CatalogSearchScreen } from './products/components/CatalogSearchScreen';
 import { FullCatalogScreen } from './products/components/FullCatalogScreen';
 import { ProductFormScreen } from './products/components/ProductFormScreen';
 import { NewSaleScreen } from './sales/components/NewSaleScreen';
+import { LayawaysScreen } from './sales/components/LayawaysScreen';
 import { TicketScreen } from './sales/components/TicketScreen';
 import { EmployeesScreen } from './users/components/EmployeesScreen';
 
@@ -91,6 +92,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <NewSaleScreen />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/apartados"
+                element={
+                  <ProtectedRoute>
+                    <LayawaysScreen />
                   </ProtectedRoute>
                 }
               />

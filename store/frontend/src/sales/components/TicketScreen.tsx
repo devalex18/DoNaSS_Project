@@ -76,7 +76,11 @@ export function TicketScreen() {
     );
   }
 
-  const firstPayment = sale.payments[0];
+  const paymentStatusLabels: Record<SaleDto['paymentStatus'], string> = {
+    pagada: 'Pagada',
+    parcial: 'Pago parcial',
+    pendiente: 'Pendiente',
+  };
 
   return (
     <div className="mx-auto max-w-md space-y-4 px-4 py-6">
@@ -113,7 +117,14 @@ export function TicketScreen() {
           {sale.dueDate && (
             <div className="flex justify-between">
               <span>Fecha límite (apartado):</span>
-              <span className="font-semibold text-ink">{formatDate(sale.dueDate)}</span>
+              <span className="font-semibold text-ink">
+                {formatDate(sale.dueDate)}
+                {sale.daysLeft !== null && sale.balance > 0
+                  ? sale.daysLeft < 0
+                    ? ' (Vencido)'
+                    : ` (${sale.daysLeft} días restantes)`
+                  : ''}
+              </span>
             </div>
           )}
           <div className="flex justify-between">
@@ -163,20 +174,26 @@ export function TicketScreen() {
             <span>Saldo pendiente:</span>
             <span className="font-semibold text-ink">{formatCurrency(sale.balance)}</span>
           </div>
-          {firstPayment && (
-            <>
-              <div className="flex justify-between text-xs text-stone-700">
-                <span>Método de pago:</span>
-                <span className="font-medium text-ink capitalize">{firstPayment.method}</span>
-              </div>
-              {firstPayment.reference && (
-                <div className="flex justify-between text-xs text-stone-700">
-                  <span>Referencia:</span>
-                  <span className="font-mono text-ink">{firstPayment.reference}</span>
+          <div className="flex justify-between text-xs text-stone-700">
+            <span>Estado del pago:</span>
+            <span className="font-medium text-ink">{paymentStatusLabels[sale.paymentStatus]}</span>
+          </div>
+        </div>
+
+        <div className="border-b border-dashed border-stone-300 py-3">
+          <p className="mb-1.5 text-xs font-semibold text-ink uppercase">Historial de pagos</p>
+          <div className="space-y-1 text-xs text-stone-700">
+            {sale.payments.map((p) => (
+              <div key={p.id} className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="font-medium text-ink capitalize">{p.method}</span>
+                  {p.reference && <span className="ml-1 font-mono text-[11px]">({p.reference})</span>}
+                  <div className="text-[11px] text-stone-500">{formatDateTime(p.paidAt)}</div>
                 </div>
-              )}
-            </>
-          )}
+                <span className="font-medium text-ink">{formatCurrency(p.amount)}</span>
+              </div>
+            ))}
+          </div>
         </div>
 
         <p className="pt-3 text-center text-[11px] leading-relaxed text-stone-600">{sale.policy}</p>
@@ -196,6 +213,14 @@ export function TicketScreen() {
         >
           Nueva venta
         </Link>
+        {sale.type === 'apartado' && (
+          <Link
+            to="/apartados"
+            className="w-full rounded-lg border border-brand bg-white px-4 py-2.5 text-center text-sm font-medium text-ink no-underline transition-colors hover:bg-amber-50"
+          >
+            Ver apartados
+          </Link>
+        )}
         <Link
           to="/"
           className="w-full rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-center text-sm font-medium text-ink no-underline transition-colors hover:bg-stone-100 sm:w-auto"
