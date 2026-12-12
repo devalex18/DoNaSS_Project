@@ -1,5 +1,5 @@
 import { STORE_TICKET_POLICY } from '../config/constants';
-import { SaleWithRelations } from '../models/sale.model';
+import { calculateDaysLeft, SaleWithRelations } from '../models/sale.model';
 
 export interface PublicSaleItemDto {
   id: number;
@@ -29,6 +29,7 @@ export interface PublicSaleDto {
   isShipping: boolean;
   createdAt: Date;
   dueDate: Date | null;
+  daysLeft: number | null;
   customer: {
     id: number;
     name: string;
@@ -91,6 +92,7 @@ export function serializeSale(sale: SaleWithRelations): PublicSaleDto {
     isShipping: sale.isShipping,
     createdAt: sale.createdAt,
     dueDate: sale.dueDate ?? null,
+    daysLeft: calculateDaysLeft(sale.dueDate ?? null),
     customer: {
       id: sale.customer.id,
       name: sale.customer.name,

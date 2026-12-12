@@ -1,13 +1,15 @@
-import { ROLES } from '../config/constants';
+import { ROLES, SALE_TYPES } from '../config/constants';
 import { httpError } from '../config/httpError';
 import {
+  addPaymentRecord,
   createSaleRecord,
+  deliverLayawayRecord,
   findSaleById,
   findSales,
   SaleWithRelations,
 } from '../models/sale.model';
 import { SessionUser } from '../types/express';
-import { CreateSaleInput } from '../validators/sale.validator';
+import { AddPaymentInput, CreateSaleInput, ListSalesQuery } from '../validators/sale.validator';
 
 export async function registerSale(
   input: CreateSaleInput,
@@ -16,11 +18,14 @@ export async function registerSale(
   return createSaleRecord(input, userId);
 }
 
-export async function listSales(user: SessionUser): Promise<SaleWithRelations[]> {
-  if (user.role === ROLES.ADMIN) {
-    return findSales();
+export async function listSales(
+  user: SessionUser,
+  filters: ListSalesQuery = {}
+): Promise<SaleWithRelations[]> {
+  if (user.role === ROLES.ADMIN || filters.type === SALE_TYPES.LAYAWAY) {
+    return findSales(filters);
   }
-  return findSales({ userId: user.id });
+  return findSales({ ...filters, userId: user.id });
 }
 
 export async function getSaleById(id: number, user: SessionUser): Promise<SaleWithRelations> {
@@ -29,9 +34,24 @@ export async function getSaleById(id: number, user: SessionUser): Promise<SaleWi
     throw httpError(404, 'Venta o apartado no encontrado');
   }
 
-  if (user.role !== ROLES.ADMIN && sale.userId !== user.id) {
+  if (user.role !== ROLES.ADMIN && sale.type !== SALE_TYPES.LAYAWAY && sale.userId !== user.id) {
     throw httpError(403, 'No tienes permiso para ver esta venta');
   }
 
   return sale;
+}
+
+export async function addSalePayment(
+  saleId: number,
+  input: AddPaymentInput,
+  userId: number
+): Promise<SaleWithRelations> {
+  return addPaymentRecord(saleId, input, userId);
+}
+
+export async function deliverLayaway(
+  saleId: number,
+  userId: number
+): Promise<SaleWithRelations> {
+  return deliverLayawayRecord(saleId, userId);
 }

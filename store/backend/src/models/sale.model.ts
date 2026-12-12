@@ -3,7 +3,7 @@ import { Customer, Payment, Product, Sale, SaleItem, User, Variant } from '@pris
 import prisma from '../config/db';
 import { LAYAWAY_DAYS, SALE_STATUS, SALE_TYPES } from '../config/constants';
 import { httpError } from '../config/httpError';
-import { CreateSaleInput } from '../validators/sale.validator';
+import { AddPaymentInput, CreateSaleInput } from '../validators/sale.validator';
 
 export type SaleItemWithVariant = SaleItem & {
   variant: Variant & { product: Product };
@@ -36,6 +36,18 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+export function calculateDaysLeft(dueDate: Date | null): number | null {
+  if (!dueDate) return null;
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const dueUtc = Date.UTC(
+    dueDate.getUTCFullYear(),
+    dueDate.getUTCMonth(),
+    dueDate.getUTCDate()
+  );
+  return Math.round((dueUtc - todayUtc) / (24 * 60 * 60 * 1000));
+}
+
 function generateFolio(type: string): string {
   const prefix = type === SALE_TYPES.LAYAWAY ? 'A' : 'V';
   const now = new Date();
@@ -53,9 +65,16 @@ export async function findSaleById(id: number): Promise<SaleWithRelations | null
   });
 }
 
-export async function findSales(filters: { userId?: number } = {}): Promise<SaleWithRelations[]> {
+export async function findSales(
+  filters: { userId?: number; type?: string; status?: string; customerId?: number } = {}
+): Promise<SaleWithRelations[]> {
   return prisma.sale.findMany({
-    where: filters.userId !== undefined ? { userId: filters.userId } : {},
+    where: {
+      ...(filters.userId !== undefined ? { userId: filters.userId } : {}),
+      ...(filters.type !== undefined ? { type: filters.type } : {}),
+      ...(filters.status !== undefined ? { status: filters.status } : {}),
+      ...(filters.customerId !== undefined ? { customerId: filters.customerId } : {}),
+    },
     include: SALE_INCLUDE,
     orderBy: { createdAt: 'desc' },
   });
@@ -203,6 +222,130 @@ export async function createSaleRecord(
           ],
         },
       },
+      include: SALE_INCLUDE,
+    });
+  });
+}
+
+export async function addPaymentRecord(
+  saleId: number,
+  input: AddPaymentInput,
+  userId: number
+): Promise<SaleWithRelations> {
+  return prisma.$transaction(async (tx) => {
+    const sale = await tx.sale.findUnique({
+      where: { id: saleId },
+      include: SALE_INCLUDE,
+    });
+    if (!sale) {
+      throw httpError(404, 'Venta o apartado no encontrado');
+    }
+
+    if (sale.status === SALE_STATUS.EXPIRED) {
+      throw httpError(409, 'El apartado está vencido y ya no acepta abonos');
+    }
+
+    if (sale.status === SALE_STATUS.DELIVERED || sale.status === SALE_STATUS.PAID) {
+      throw httpError(409, 'Esta operación ya está liquidada');
+    }
+
+    if (sale.type === SALE_TYPES.LAYAWAY && sale.dueDate) {
+      const daysLeft = calculateDaysLeft(sale.dueDate);
+      if (daysLeft !== null && daysLeft < 0) {
+        throw httpError(409, 'El apartado está vencido y ya no acepta abonos');
+      }
+    }
+
+    const paidAmount = roundMoney(sale.payments.reduce((sum, p) => sum + Number(p.amount), 0));
+    const balance = roundMoney(Math.max(0, Number(sale.total) - paidAmount));
+
+    if (balance <= 0) {
+      throw httpError(409, 'Esta operación ya está liquidada');
+    }
+
+    const amount = roundMoney(input.amount);
+    if (amount > balance + 0.001) {
+      throw httpError(422, 'El abono no puede exceder el saldo pendiente');
+    }
+
+    await tx.payment.create({
+      data: {
+        saleId,
+        userId,
+        amount,
+        method: input.method,
+        reference: input.reference?.trim() || null,
+      },
+    });
+
+    const newBalance = roundMoney(Math.max(0, balance - amount));
+    if (newBalance <= 0.001) {
+      await tx.sale.update({
+        where: { id: saleId },
+        data: { status: SALE_STATUS.PAID },
+      });
+    }
+
+    const updated = await tx.sale.findUnique({
+      where: { id: saleId },
+      include: SALE_INCLUDE,
+    });
+    if (!updated) {
+      throw httpError(404, 'Venta o apartado no encontrado');
+    }
+
+    return updated;
+  });
+}
+
+export async function deliverLayawayRecord(
+  saleId: number,
+  userId: number
+): Promise<SaleWithRelations> {
+  return prisma.$transaction(async (tx) => {
+    const sale = await tx.sale.findUnique({
+      where: { id: saleId },
+      include: SALE_INCLUDE,
+    });
+    if (!sale) {
+      throw httpError(404, 'Apartado no encontrado');
+    }
+
+    if (sale.type !== SALE_TYPES.LAYAWAY) {
+      throw httpError(409, 'Solo los apartados pueden marcarse como entregados');
+    }
+
+    if (sale.status === SALE_STATUS.DELIVERED) {
+      throw httpError(409, 'El apartado ya fue entregado');
+    }
+
+    if (sale.status !== SALE_STATUS.PAID) {
+      throw httpError(409, 'El apartado debe estar liquidado antes de entregarse');
+    }
+
+    for (const item of sale.items) {
+      await tx.variant.update({
+        where: { id: item.variantId },
+        data: {
+          stock: { decrement: item.quantity },
+          reservedStock: { decrement: item.quantity },
+        },
+      });
+
+      await tx.stockMovement.create({
+        data: {
+          variantId: item.variantId,
+          userId,
+          previousValue: item.variant.stock,
+          newValue: item.variant.stock - item.quantity,
+          reason: 'venta',
+        },
+      });
+    }
+
+    return tx.sale.update({
+      where: { id: saleId },
+      data: { status: SALE_STATUS.DELIVERED },
       include: SALE_INCLUDE,
     });
   });

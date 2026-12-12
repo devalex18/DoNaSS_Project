@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PAYMENT_METHODS, SALE_TYPES } from '../config/constants';
+import { PAYMENT_METHODS, SALE_STATUS, SALE_TYPES } from '../config/constants';
 
 const noHtml = (val: string): boolean => !/<[^>]*>/g.test(val);
 
@@ -70,4 +70,31 @@ export const createSaleSchema = z
     }
   });
 
+export const addPaymentSchema = paymentSchema.superRefine((data, ctx) => {
+  if (data.method === PAYMENT_METHODS.TRANSFER && !data.reference?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['reference'],
+      message: 'El número de referencia es obligatorio en transferencias',
+    });
+  }
+});
+
+export const listSalesQuerySchema = z
+  .object({
+    type: z.enum([SALE_TYPES.SALE, SALE_TYPES.LAYAWAY]).optional(),
+    status: z
+      .enum([
+        SALE_STATUS.PAID,
+        SALE_STATUS.LAYAWAY,
+        SALE_STATUS.DELIVERED,
+        SALE_STATUS.EXPIRED,
+      ])
+      .optional(),
+    customerId: z.coerce.number().int().positive('ID de cliente inválido').optional(),
+  })
+  .strict();
+
 export type CreateSaleInput = z.infer<typeof createSaleSchema>;
+export type AddPaymentInput = z.infer<typeof addPaymentSchema>;
+export type ListSalesQuery = z.infer<typeof listSalesQuerySchema>;

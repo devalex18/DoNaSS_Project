@@ -29,6 +29,7 @@ export interface SaleDto {
   isShipping: boolean;
   createdAt: string;
   dueDate: string | null;
+  daysLeft: number | null;
   customer: {
     id: number;
     name: string;
@@ -57,4 +58,16 @@ export interface CreateSalePayload {
     amount: number;
     reference?: string | null;
   };
+}
+
+export interface AddPaymentPayload {
+  method: PaymentMethod;
+  amount: number;
+  reference?: string | null;
+}
+
+export interface SaleListFilters {
+  type?: SaleType;
+  status?: string;
+  customerId?: number;
 }
