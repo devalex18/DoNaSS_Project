@@ -26,6 +26,11 @@ const MENU_OPTIONS: MenuOption[] = [
     to: '/apartados',
   },
   {
+    title: 'Cambios',
+    description: 'Cambios de prenda por talla, modelo o defecto',
+    to: '/cambios',
+  },
+  {
     title: 'Clientes',
     description: 'Directorio de clientes y registro de contacto',
     to: '/clientes',
