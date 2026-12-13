@@ -9,7 +9,9 @@ import {
   list,
   updateCommission,
 } from '../controllers/sale.controller';
+import { ROLES } from '../config/constants';
 import { requireAuth } from '../middlewares/auth';
+import { requireRole } from '../middlewares/roles';
 import { validate } from '../middlewares/validate';
 import {
   addPaymentSchema,
@@ -23,9 +25,19 @@ const router = Router();
 
 router.use(requireAuth);
 
-router.get('/commission/settings', getCommission);
-router.put('/commission/settings', validate(updateCommissionSchema), updateCommission);
-router.get('/commission/report', validate(commissionReportQuerySchema, 'query'), getCommissionSummary);
+router.get('/commission/settings', requireRole(ROLES.ADMIN), getCommission);
+router.put(
+  '/commission/settings',
+  requireRole(ROLES.ADMIN),
+  validate(updateCommissionSchema),
+  updateCommission
+);
+router.get(
+  '/commission/report',
+  requireRole(ROLES.ADMIN),
+  validate(commissionReportQuerySchema, 'query'),
+  getCommissionSummary
+);
 
 router.get('/', validate(listSalesQuerySchema, 'query'), list);
 router.get('/:id', getById);

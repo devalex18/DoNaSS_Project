@@ -1,4 +1,4 @@
-import { ROLES, SALE_TYPES } from '../config/constants';
+import { DEFAULT_COMMISSION_AMOUNT, ROLES, SALE_TYPES } from '../config/constants';
 import { httpError } from '../config/httpError';
 import {
   addPaymentRecord,
@@ -8,7 +8,6 @@ import {
   findCommissionableSales,
   findSaleById,
   findSales,
-  getCommissionAmountForDate,
   getCommissionHistory,
   getCurrentCommissionRate,
   SaleWithRelations,
@@ -70,7 +69,6 @@ export async function listSales(
     return findSales({
       ...mappedFilters,
       type: SALE_TYPES.LAYAWAY,
-      userId: user.id,
     });
   }
 
@@ -142,23 +140,32 @@ export async function getCommissionReport(
     throw httpError(403, 'Solo el administrador puede consultar el reporte de comisiones');
   }
 
-  const sales = await findCommissionableSales({
-    userId: query.employeeId,
-    from: query.from ? new Date(query.from) : undefined,
-    to: query.to ? new Date(query.to) : undefined,
-  });
+  const [sales, history, currentRate] = await Promise.all([
+    findCommissionableSales({
+      userId: query.employeeId,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+    }),
+    getCommissionHistory(),
+    getCurrentCommissionRate(),
+  ]);
 
   let totalSold = 0;
   let commissionEarned = 0;
 
   for (const sale of sales) {
     const saleTotal = Number(sale.total);
-    const saleCommission = await getCommissionAmountForDate(new Date(sale.createdAt), saleTotal);
+    const saleTime = new Date(sale.createdAt).getTime();
+    const applicable = history.find((entry) => entry.vigenteDesde.getTime() <= saleTime);
+    const rateValue = applicable ? applicable.amount : DEFAULT_COMMISSION_AMOUNT;
+    const saleCommission =
+      applicable?.tipo === 'porcentaje'
+        ? Math.round(((saleTotal * rateValue) / 100) * 100) / 100
+        : rateValue;
+
     totalSold = Math.round((totalSold + saleTotal) * 100) / 100;
     commissionEarned = Math.round((commissionEarned + saleCommission) * 100) / 100;
   }
-
-  const currentRate = await getCurrentCommissionRate();
 
   return {
     filters: {

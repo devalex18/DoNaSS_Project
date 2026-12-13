@@ -781,7 +781,16 @@ describe('Ventas y Apartados (/api/sales)', () => {
       .send({ amount: 25 });
     expect(putRes.status).toBe(200);
     expect(putRes.body.current.amount).toBe(25);
-    expect(putRes.body.history.length).toBeGreaterThanOrEqual(2);
+    expect(putRes.body.history).toHaveLength(1);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    const secondPutRes = await request(app)
+      .put('/api/sales/commission/settings')
+      .set('Cookie', adminCookie)
+      .send({ amount: 30 });
+    expect(secondPutRes.status).toBe(200);
+    expect(secondPutRes.body.current.amount).toBe(30);
+    expect(secondPutRes.body.history).toHaveLength(2);
   });
 
   it('GET /api/sales/commission/report calcula salesCount, totalSold y commissionEarned sobre ventas elegibles', async () => {
@@ -795,7 +804,22 @@ describe('Ventas y Apartados (/api/sales)', () => {
 
     const saleCreatedAt = new Date(Date.now() + 1000);
     const sale1 = buildPaidSale({ id: 301, total: 250, createdAt: saleCreatedAt });
-    const sale2 = buildPaidSale({ id: 302, total: 500, createdAt: saleCreatedAt });
+    const sale2 = buildPaidSale({
+      id: 302,
+      total: 500,
+      createdAt: saleCreatedAt,
+      payments: [
+        {
+          id: 2,
+          saleId: 302,
+          userId: mockEmployeeUser.id,
+          amount: 500,
+          method: 'efectivo',
+          reference: null,
+          paidAt: saleCreatedAt,
+        },
+      ],
+    });
     const unpaidLayaway = buildPaidSale({
       id: 303,
       type: 'apartado',

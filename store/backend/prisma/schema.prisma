@@ -207,10 +207,10 @@ model Exchange {
 }
 
 model CommissionConfig {
-  id            Int      @id @default(autoincrement())
-  tipo          String   @db.VarChar(20) // "monto_fijo" | "porcentaje"
-  valor         Decimal  @db.Decimal(10, 2)
-  vigenteDesde  DateTime @default(now()) @map("vigente_desde") @db.Date
+  id           Int      @id @default(autoincrement())
+  tipo         String   @db.VarChar(20) // "monto_fijo" | "porcentaje"
+  valor        Decimal  @db.Decimal(10, 2)
+  vigenteDesde DateTime @default(now()) @map("vigente_desde")
 
   @@index([vigenteDesde])
   @@map("comision_config")
