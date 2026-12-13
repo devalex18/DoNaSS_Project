@@ -56,4 +56,16 @@ export const DEACTIVATION_REASONS = Object.freeze({
 
 export type DeactivationReason = (typeof DEACTIVATION_REASONS)[keyof typeof DEACTIVATION_REASONS];
 
+export const EXCHANGE_REASONS = Object.freeze({
+  NORMAL: 'normal',
+  DEFECT: 'defecto_fabrica',
+} as const);
+
+export type ExchangeReason = (typeof EXCHANGE_REASONS)[keyof typeof EXCHANGE_REASONS];
+
+export const EXCHANGE_WINDOW_DAYS = Object.freeze({
+  NORMAL: Number(process.env.EXCHANGE_NORMAL_DAYS || 15),
+  DEFECT: Number(process.env.EXCHANGE_DEFECT_DAYS || 30),
+});
+
 export const STORE_TICKET_POLICY = 'No se aceptan devoluciones ni reembolsos. Sólo cambios con etiquetas, en buen estado y presentando este ticket. Los apartados no liquidados vencen a los 30 días con pérdida del anticipo.';

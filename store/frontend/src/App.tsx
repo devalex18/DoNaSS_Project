@@ -12,6 +12,7 @@ import { ProductFormScreen } from './products/components/ProductFormScreen';
 import { NewSaleScreen } from './sales/components/NewSaleScreen';
 import { LayawaysScreen } from './sales/components/LayawaysScreen';
 import { TicketScreen } from './sales/components/TicketScreen';
+import { ExchangesScreen } from './exchanges/components/ExchangesScreen';
 import { EmployeesScreen } from './users/components/EmployeesScreen';
 
 export default function App() {
@@ -100,6 +101,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <LayawaysScreen />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/cambios"
+                element={
+                  <ProtectedRoute>
+                    <ExchangesScreen />
                   </ProtectedRoute>
                 }
               />

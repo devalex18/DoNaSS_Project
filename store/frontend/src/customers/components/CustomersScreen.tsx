@@ -142,7 +142,7 @@ export function CustomersScreen() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Ej. Ana López"
+              placeholder="Nombre y Apellido"
               required
               minLength={2}
               maxLength={100}
@@ -176,7 +176,7 @@ export function CustomersScreen() {
               type="text"
               value={socialMediaProfile}
               onChange={(e) => setSocialMediaProfile(e.target.value)}
-              placeholder="Ej. @analopez en Instagram"
+              placeholder="Ej. @user en Instagram"
               maxLength={100}
               className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
             />
@@ -329,13 +329,12 @@ export function CustomersScreen() {
                           </td>
                           <td className="px-3 py-2 text-stone-600">
                             {sale.dueDate
-                              ? `${formatDate(sale.dueDate)}${
-                                  sale.balance > 0 && sale.daysLeft !== null
-                                    ? sale.daysLeft < 0
-                                      ? ' (Vencido)'
-                                      : ` (${sale.daysLeft}d)`
-                                    : ''
-                                }`
+                              ? `${formatDate(sale.dueDate)}${sale.balance > 0 && sale.daysLeft !== null
+                                ? sale.daysLeft < 0
+                                  ? ' (Vencido)'
+                                  : ` (${sale.daysLeft}d)`
+                                : ''
+                              }`
                               : '-'}
                           </td>
                         </tr>
