@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 
+const commissionRows: Array<{
+  id: number;
+  tipo: string;
+  valor: number;
+  vigenteDesde: Date;
+}> = [];
+let nextCommissionId = 1;
+
 vi.mock('../src/config/db', () => ({
   default: {
     user: {
@@ -9,6 +17,11 @@ vi.mock('../src/config/db', () => ({
     sale: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
+    },
+    commissionConfig: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      create: vi.fn(),
     },
     $transaction: vi.fn(),
   },
@@ -37,6 +50,7 @@ const baseVariant = {
 };
 
 function buildPaidSale(overrides: Partial<Record<string, any>> = {}) {
+  const defaultCreatedAt = new Date(Date.now() - 60 * 1000);
   return {
     id: 200,
     customerId: 1,
@@ -46,7 +60,7 @@ function buildPaidSale(overrides: Partial<Record<string, any>> = {}) {
     status: 'pagada',
     isShipping: false,
     total: 250,
-    createdAt: new Date('2026-12-10T15:00:00.000Z'),
+    createdAt: defaultCreatedAt,
     dueDate: null,
     customer: { id: 1, name: 'Ana López', phone: '4491234567' },
     user: { id: mockEmployeeUser.id, name: mockEmployeeUser.name },
@@ -69,16 +83,53 @@ function buildPaidSale(overrides: Partial<Record<string, any>> = {}) {
         amount: 250,
         method: 'efectivo',
         reference: null,
-        paidAt: new Date('2026-12-10T15:00:00.000Z'),
+        paidAt: defaultCreatedAt,
       },
     ],
     ...overrides,
   };
 }
 
+function setupCommissionConfigMocks() {
+  commissionRows.length = 0;
+  nextCommissionId = 1;
+
+  vi.mocked(prisma.commissionConfig.create).mockImplementation(async ({ data }: any) => {
+    const row = {
+      id: nextCommissionId++,
+      tipo: data.tipo ?? 'monto_fijo',
+      valor: Number(data.valor),
+      vigenteDesde: data.vigenteDesde ? new Date(data.vigenteDesde) : new Date(),
+    };
+    commissionRows.push(row);
+    return row as any;
+  });
+
+  vi.mocked(prisma.commissionConfig.findMany).mockImplementation(async () => {
+    return [...commissionRows].sort(
+      (a, b) => b.vigenteDesde.getTime() - a.vigenteDesde.getTime() || b.id - a.id
+    ) as any;
+  });
+
+  vi.mocked(prisma.commissionConfig.findFirst).mockImplementation(async (args: any = {}) => {
+    const sorted = [...commissionRows].sort(
+      (a, b) => b.vigenteDesde.getTime() - a.vigenteDesde.getTime() || b.id - a.id
+    );
+
+    if (args?.where?.vigenteDesde?.lte) {
+      const targetTime = new Date(args.where.vigenteDesde.lte).getTime();
+      const match = sorted.find((r) => r.vigenteDesde.getTime() <= targetTime);
+      return (match ?? sorted[sorted.length - 1] ?? null) as any;
+    }
+
+    return (sorted[0] ?? null) as any;
+  });
+}
+
 describe('Ventas y Apartados (/api/sales)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setupCommissionConfigMocks();
   });
 
   it('POST /api/sales rechaza peticiones sin sesión (401)', async () => {
@@ -742,13 +793,15 @@ describe('Ventas y Apartados (/api/sales)', () => {
       .set('Cookie', adminCookie)
       .send({ amount: 20 });
 
-    const sale1 = buildPaidSale({ id: 301, total: 250 });
-    const sale2 = buildPaidSale({ id: 302, total: 500 });
+    const saleCreatedAt = new Date(Date.now() + 1000);
+    const sale1 = buildPaidSale({ id: 301, total: 250, createdAt: saleCreatedAt });
+    const sale2 = buildPaidSale({ id: 302, total: 500, createdAt: saleCreatedAt });
     const unpaidLayaway = buildPaidSale({
       id: 303,
       type: 'apartado',
       status: 'apartado',
       total: 250,
+      createdAt: saleCreatedAt,
       payments: [
         {
           id: 3,
@@ -757,7 +810,7 @@ describe('Ventas y Apartados (/api/sales)', () => {
           amount: 100,
           method: 'efectivo',
           reference: null,
-          paidAt: new Date('2026-12-10T15:00:00.000Z'),
+          paidAt: saleCreatedAt,
         },
       ],
     });

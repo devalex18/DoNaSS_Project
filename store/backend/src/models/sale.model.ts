@@ -32,9 +32,11 @@ export interface SaleSearchFilters {
 
 export interface CommissionRateEntry {
   id: number;
+  tipo: 'monto_fijo' | 'porcentaje';
+  valor: number;
   amount: number;
+  vigenteDesde: Date;
   effectiveFrom: string;
-  updatedByUserId: number | null;
 }
 
 const SALE_INCLUDE = {
@@ -57,48 +59,93 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-let nextCommissionRateId = 1;
-const INITIAL_COMMISSION_ENTRY: CommissionRateEntry = {
-  id: nextCommissionRateId++,
-  amount: DEFAULT_COMMISSION_AMOUNT,
-  effectiveFrom: new Date(0).toISOString(),
-  updatedByUserId: null,
-};
-
-const commissionRateHistory: CommissionRateEntry[] = [INITIAL_COMMISSION_ENTRY];
-
-export function getCurrentCommissionRate(): CommissionRateEntry {
-  return commissionRateHistory[commissionRateHistory.length - 1] ?? INITIAL_COMMISSION_ENTRY;
-}
-
-export function getCommissionHistory(): CommissionRateEntry[] {
-  return [...commissionRateHistory].reverse();
-}
-
-export function setCommissionRate(amount: number, updatedByUserId: number): CommissionRateEntry {
-  const entry: CommissionRateEntry = {
-    id: nextCommissionRateId++,
-    amount: roundMoney(amount),
-    effectiveFrom: new Date().toISOString(),
-    updatedByUserId,
+function mapCommissionRow(row: {
+  id: number;
+  tipo: string;
+  valor: { toString(): string } | number;
+  vigenteDesde: Date;
+}): CommissionRateEntry {
+  const numericValue = roundMoney(Number(row.valor));
+  const tipo = row.tipo === 'porcentaje' ? 'porcentaje' : 'monto_fijo';
+  return {
+    id: row.id,
+    tipo,
+    valor: numericValue,
+    amount: numericValue,
+    vigenteDesde: row.vigenteDesde,
+    effectiveFrom: row.vigenteDesde.toISOString(),
   };
-  commissionRateHistory.push(entry);
-  return entry;
 }
 
-export function getCommissionAmountForDate(date: Date): number {
-  const targetMs = date.getTime();
-  let applicable = INITIAL_COMMISSION_ENTRY.amount;
+export async function getCurrentCommissionRate(): Promise<CommissionRateEntry> {
+  const latest = await prisma.commissionConfig.findFirst({
+    orderBy: [{ vigenteDesde: 'desc' }, { id: 'desc' }],
+  });
 
-  for (const entry of commissionRateHistory) {
-    if (new Date(entry.effectiveFrom).getTime() <= targetMs) {
-      applicable = entry.amount;
-    } else {
-      break;
-    }
+  if (!latest) {
+    const fallbackDate = new Date(0);
+    return {
+      id: 0,
+      tipo: 'monto_fijo',
+      valor: DEFAULT_COMMISSION_AMOUNT,
+      amount: DEFAULT_COMMISSION_AMOUNT,
+      vigenteDesde: fallbackDate,
+      effectiveFrom: fallbackDate.toISOString(),
+    };
   }
 
-  return applicable;
+  return mapCommissionRow(latest);
+}
+
+export async function getCommissionHistory(): Promise<CommissionRateEntry[]> {
+  const rows = await prisma.commissionConfig.findMany({
+    orderBy: [{ vigenteDesde: 'desc' }, { id: 'desc' }],
+  });
+
+  if (rows.length === 0) {
+    return [await getCurrentCommissionRate()];
+  }
+
+  return rows.map(mapCommissionRow);
+}
+
+export async function setCommissionRate(
+  amount: number,
+  tipo: 'monto_fijo' | 'porcentaje' = 'monto_fijo',
+  vigenteDesde: Date = new Date()
+): Promise<CommissionRateEntry> {
+  const created = await prisma.commissionConfig.create({
+    data: {
+      tipo,
+      valor: roundMoney(amount),
+      vigenteDesde,
+    },
+  });
+
+  return mapCommissionRow(created);
+}
+
+export async function getCommissionAmountForDate(
+  date: Date,
+  saleTotal?: number
+): Promise<number> {
+  const applicable = await prisma.commissionConfig.findFirst({
+    where: {
+      vigenteDesde: { lte: date },
+    },
+    orderBy: [{ vigenteDesde: 'desc' }, { id: 'desc' }],
+  });
+
+  const rateValue = applicable
+    ? roundMoney(Number(applicable.valor))
+    : DEFAULT_COMMISSION_AMOUNT;
+  const rateType = applicable?.tipo ?? 'monto_fijo';
+
+  if (rateType === 'porcentaje' && typeof saleTotal === 'number') {
+    return roundMoney((saleTotal * rateValue) / 100);
+  }
+
+  return rateValue;
 }
 
 export function calculateDaysLeft(dueDate: Date | null): number | null {
@@ -171,7 +218,6 @@ export async function findCommissionableSales(
     where: {
       ...(filters.userId !== undefined ? { userId: filters.userId } : {}),
       status: { in: [SALE_STATUS.PAID, SALE_STATUS.DELIVERED] },
-      exchanges: { none: {} },
       ...createdAtFilter,
     },
     include: SALE_INCLUDE,

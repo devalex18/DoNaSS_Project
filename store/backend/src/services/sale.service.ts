@@ -59,12 +59,21 @@ export async function listSales(
     to: filters.to ? new Date(filters.to) : undefined,
   };
 
-  if (user.role === ROLES.ADMIN || filters.type === SALE_TYPES.LAYAWAY) {
+  if (user.role === ROLES.ADMIN) {
     return findSales({
       ...mappedFilters,
       ...(filters.employeeId !== undefined ? { userId: filters.employeeId } : {}),
     });
   }
+
+  if (filters.type === SALE_TYPES.LAYAWAY) {
+    return findSales({
+      ...mappedFilters,
+      type: SALE_TYPES.LAYAWAY,
+      userId: user.id,
+    });
+  }
+
   return findSales({ ...mappedFilters, userId: user.id });
 }
 
@@ -100,9 +109,13 @@ export async function getCommissionSettings(user: SessionUser): Promise<Commissi
   if (user.role !== ROLES.ADMIN) {
     throw httpError(403, 'Solo el administrador puede consultar la configuración de comisiones');
   }
+  const [current, history] = await Promise.all([
+    getCurrentCommissionRate(),
+    getCommissionHistory(),
+  ]);
   return {
-    current: getCurrentCommissionRate(),
-    history: getCommissionHistory(),
+    current,
+    history,
   };
 }
 
@@ -113,10 +126,11 @@ export async function updateCommissionSettings(
   if (user.role !== ROLES.ADMIN) {
     throw httpError(403, 'Solo el administrador puede modificar la comisión');
   }
-  const updated = setCommissionRate(input.amount, user.id);
+  const updated = await setCommissionRate(input.amount);
+  const history = await getCommissionHistory();
   return {
     current: updated,
-    history: getCommissionHistory(),
+    history,
   };
 }
 
@@ -138,11 +152,13 @@ export async function getCommissionReport(
   let commissionEarned = 0;
 
   for (const sale of sales) {
-    totalSold = Math.round((totalSold + Number(sale.total)) * 100) / 100;
-    commissionEarned =
-      Math.round((commissionEarned + getCommissionAmountForDate(new Date(sale.createdAt))) * 100) /
-      100;
+    const saleTotal = Number(sale.total);
+    const saleCommission = await getCommissionAmountForDate(new Date(sale.createdAt), saleTotal);
+    totalSold = Math.round((totalSold + saleTotal) * 100) / 100;
+    commissionEarned = Math.round((commissionEarned + saleCommission) * 100) / 100;
   }
+
+  const currentRate = await getCurrentCommissionRate();
 
   return {
     filters: {
@@ -150,7 +166,7 @@ export async function getCommissionReport(
       from: query.from ?? null,
       to: query.to ?? null,
     },
-    currentCommissionPerSale: getCurrentCommissionRate().amount,
+    currentCommissionPerSale: currentRate.amount,
     salesCount: sales.length,
     totalSold,
     commissionEarned,
