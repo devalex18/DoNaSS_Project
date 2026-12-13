@@ -4,6 +4,7 @@ import userRoutes from './user.routes';
 import customerRoutes from './customer.routes';
 import productRoutes from './product.routes';
 import saleRoutes from './sale.routes';
+import exchangeRoutes from './exchange.routes';
 
 const router = Router();
 
@@ -12,5 +13,6 @@ router.use('/users', userRoutes);
 router.use('/customers', customerRoutes);
 router.use('/products', productRoutes);
 router.use('/sales', saleRoutes);
+router.use('/exchanges', exchangeRoutes);
 
 export default router;

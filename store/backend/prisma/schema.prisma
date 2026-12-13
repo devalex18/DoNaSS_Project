@@ -21,10 +21,12 @@ model User {
 
   createdBy      User?           @relation("CreatedUsers", fields: [createdById], references: [id])
   createdUsers   User[]          @relation("CreatedUsers")
-  priceHistory   PriceHistory[]
-  stockMovements StockMovement[]
-  sales          Sale[]
-  payments       Payment[]
+  priceHistory        PriceHistory[]
+  stockMovements      StockMovement[]
+  sales               Sale[]
+  payments            Payment[]
+  exchanges           Exchange[]      @relation("ExchangeUser")
+  authorizedExchanges Exchange[]      @relation("ExchangeAuthorizer")
 
   @@map("users")
 }
@@ -71,9 +73,11 @@ model Variant {
   reservedStock  Int    @default(0) @map("reserved_stock")
   defectiveStock Int    @default(0) @map("defective_stock")
 
-  product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
-  stockMovements StockMovement[]
-  saleItems      SaleItem[]
+  product           Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stockMovements    StockMovement[]
+  saleItems         SaleItem[]
+  returnedExchanges Exchange[]      @relation("ReturnedVariant")
+  newExchanges      Exchange[]      @relation("NewVariant")
 
   @@unique([productId, size, color])
   @@index([size, color])
@@ -132,10 +136,11 @@ model Sale {
   createdAt  DateTime  @default(now()) @map("created_at")
   dueDate    DateTime? @map("due_date") @db.Date
 
-  customer Customer   @relation(fields: [customerId], references: [id])
-  user     User       @relation(fields: [userId], references: [id])
-  items    SaleItem[]
-  payments Payment[]
+  customer  Customer   @relation(fields: [customerId], references: [id])
+  user      User       @relation(fields: [userId], references: [id])
+  items     SaleItem[]
+  payments  Payment[]
+  exchanges Exchange[]
 
   @@index([customerId])
   @@index([userId])
@@ -160,17 +165,43 @@ model SaleItem {
 }
 
 model Payment {
-  id        Int      @id @default(autoincrement())
-  saleId    Int      @map("sale_id")
-  userId    Int      @map("user_id")
-  amount    Decimal  @db.Decimal(10, 2)
-  method    String   @db.VarChar(20) // "efectivo" | "transferencia"
-  reference String?  @db.VarChar(100)
-  paidAt    DateTime @default(now()) @map("paid_at")
+  id         Int      @id @default(autoincrement())
+  saleId     Int      @map("sale_id")
+  exchangeId Int?     @map("exchange_id")
+  userId     Int      @map("user_id")
+  amount     Decimal  @db.Decimal(10, 2)
+  method     String   @db.VarChar(20) // "efectivo" | "transferencia"
+  reference  String?  @db.VarChar(100)
+  paidAt     DateTime @default(now()) @map("paid_at")
 
-  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id])
+  sale     Sale      @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  exchange Exchange? @relation(fields: [exchangeId], references: [id])
+  user     User      @relation(fields: [userId], references: [id])
 
   @@index([saleId])
   @@map("payments")
+}
+
+model Exchange {
+  id                Int      @id @default(autoincrement())
+  folio             String   @unique @db.VarChar(30)
+  saleId            Int      @map("sale_id")
+  returnedVariantId Int      @map("returned_variant_id")
+  newVariantId      Int      @map("new_variant_id")
+  userId            Int      @map("user_id")
+  authorizedById    Int?     @map("authorized_by_id")
+  reason            String   @db.VarChar(30) // "normal" | "defecto_fabrica"
+  defectDescription String?  @map("defect_description") @db.VarChar(255)
+  difference        Decimal  @default(0) @db.Decimal(10, 2)
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  sale            Sale      @relation(fields: [saleId], references: [id])
+  returnedVariant Variant   @relation("ReturnedVariant", fields: [returnedVariantId], references: [id])
+  newVariant      Variant   @relation("NewVariant", fields: [newVariantId], references: [id])
+  user            User      @relation("ExchangeUser", fields: [userId], references: [id])
+  authorizedBy    User?     @relation("ExchangeAuthorizer", fields: [authorizedById], references: [id])
+  payments        Payment[]
+
+  @@index([saleId])
+  @@map("exchanges")
 }
