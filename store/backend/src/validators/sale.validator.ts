@@ -92,9 +92,34 @@ export const listSalesQuerySchema = z
       ])
       .optional(),
     customerId: z.coerce.number().int().positive('ID de cliente inválido').optional(),
+    employeeId: z.coerce.number().int().positive('ID de empleado inválido').optional(),
+    from: z.string().datetime({ message: 'Fecha inicial (from) inválida' }).optional(),
+    to: z.string().datetime({ message: 'Fecha final (to) inválida' }).optional(),
+  })
+  .strict();
+
+export const updateCommissionSchema = z
+  .object({
+    amount: z
+      .number({
+        required_error: 'El monto de comisión es obligatorio',
+        invalid_type_error: 'El monto debe ser numérico',
+      })
+      .min(0, 'La comisión no puede ser negativa')
+      .max(1000000, 'Monto fuera de rango'),
+  })
+  .strict();
+
+export const commissionReportQuerySchema = z
+  .object({
+    employeeId: z.coerce.number().int().positive('ID de empleado inválido').optional(),
+    from: z.string().datetime({ message: 'Fecha inicial (from) inválida' }).optional(),
+    to: z.string().datetime({ message: 'Fecha final (to) inválida' }).optional(),
   })
   .strict();
 
 export type CreateSaleInput = z.infer<typeof createSaleSchema>;
 export type AddPaymentInput = z.infer<typeof addPaymentSchema>;
 export type ListSalesQuery = z.infer<typeof listSalesQuerySchema>;
+export type UpdateCommissionInput = z.infer<typeof updateCommissionSchema>;
+export type CommissionReportQuery = z.infer<typeof commissionReportQuerySchema>;

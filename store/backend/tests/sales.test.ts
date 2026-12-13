@@ -36,6 +36,46 @@ const baseVariant = {
   },
 };
 
+function buildPaidSale(overrides: Partial<Record<string, any>> = {}) {
+  return {
+    id: 200,
+    customerId: 1,
+    userId: mockEmployeeUser.id,
+    folio: 'V-20261210-0001',
+    type: 'venta',
+    status: 'pagada',
+    isShipping: false,
+    total: 250,
+    createdAt: new Date('2026-12-10T15:00:00.000Z'),
+    dueDate: null,
+    customer: { id: 1, name: 'Ana López', phone: '4491234567' },
+    user: { id: mockEmployeeUser.id, name: mockEmployeeUser.name },
+    items: [
+      {
+        id: 1,
+        saleId: 200,
+        variantId: 10,
+        quantity: 1,
+        unitPrice: 250,
+        subtotal: 250,
+        variant: baseVariant,
+      },
+    ],
+    payments: [
+      {
+        id: 1,
+        saleId: 200,
+        userId: mockEmployeeUser.id,
+        amount: 250,
+        method: 'efectivo',
+        reference: null,
+        paidAt: new Date('2026-12-10T15:00:00.000Z'),
+      },
+    ],
+    ...overrides,
+  };
+}
+
 describe('Ventas y Apartados (/api/sales)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -330,6 +370,38 @@ describe('Ventas y Apartados (/api/sales)', () => {
       where: { id: 10 },
       data: { reservedStock: { increment: 1 } },
     });
+  });
+
+  it('GET /api/sales filtra por employeeId y rango de fechas (from/to) para administrador', async () => {
+    const adminCookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+
+    const findManyMock = vi.fn().mockResolvedValue([buildPaidSale({ id: 201 })]);
+    vi.mocked(prisma.sale.findMany).mockImplementationOnce(findManyMock);
+
+    const fromIso = '2026-12-01T00:00:00.000Z';
+    const toIso = '2026-12-31T23:59:59.999Z';
+
+    const res = await request(app)
+      .get('/api/sales')
+      .query({ employeeId: mockEmployeeUser.id, from: fromIso, to: toIso })
+      .set('Cookie', adminCookie);
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].employee.id).toBe(mockEmployeeUser.id);
+    expect(findManyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: mockEmployeeUser.id,
+          createdAt: {
+            gte: new Date(fromIso),
+            lte: new Date(toIso),
+          },
+        }),
+      })
+    );
   });
 
   it('GET /api/sales/:id permite ver su ticket al empleado o admin (200) y bloquea ventas ajenas con 403 (CAS-16)', async () => {
@@ -631,5 +703,76 @@ describe('Ventas y Apartados (/api/sales)', () => {
         reason: 'venta',
       },
     });
+  });
+
+  it('/api/sales/commission/settings rechaza a no-admin (403) y permite al admin consultar y actualizar (200)', async () => {
+    const empCookie = await getSessionCookie(mockEmployeeUser as any);
+    const adminCookie = await getSessionCookie(mockAdminUser);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockEmployeeUser as any);
+    const forbidden = await request(app)
+      .get('/api/sales/commission/settings')
+      .set('Cookie', empCookie);
+    expect(forbidden.status).toBe(403);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    const initialGet = await request(app)
+      .get('/api/sales/commission/settings')
+      .set('Cookie', adminCookie);
+    expect(initialGet.status).toBe(200);
+    expect(initialGet.body.current.amount).toBe(0);
+    expect(Array.isArray(initialGet.body.history)).toBe(true);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    const putRes = await request(app)
+      .put('/api/sales/commission/settings')
+      .set('Cookie', adminCookie)
+      .send({ amount: 25 });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.current.amount).toBe(25);
+    expect(putRes.body.history.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('GET /api/sales/commission/report calcula salesCount, totalSold y commissionEarned sobre ventas elegibles', async () => {
+    const adminCookie = await getSessionCookie(mockAdminUser);
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    await request(app)
+      .put('/api/sales/commission/settings')
+      .set('Cookie', adminCookie)
+      .send({ amount: 20 });
+
+    const sale1 = buildPaidSale({ id: 301, total: 250 });
+    const sale2 = buildPaidSale({ id: 302, total: 500 });
+    const unpaidLayaway = buildPaidSale({
+      id: 303,
+      type: 'apartado',
+      status: 'apartado',
+      total: 250,
+      payments: [
+        {
+          id: 3,
+          saleId: 303,
+          userId: mockEmployeeUser.id,
+          amount: 100,
+          method: 'efectivo',
+          reference: null,
+          paidAt: new Date('2026-12-10T15:00:00.000Z'),
+        },
+      ],
+    });
+
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+    vi.mocked(prisma.sale.findMany).mockResolvedValueOnce([sale1, sale2, unpaidLayaway] as any);
+
+    const res = await request(app)
+      .get('/api/sales/commission/report')
+      .query({ employeeId: mockEmployeeUser.id })
+      .set('Cookie', adminCookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body.salesCount).toBe(2);
+    expect(res.body.totalSold).toBe(750);
+    expect(res.body.commissionEarned).toBe(40);
   });
 });

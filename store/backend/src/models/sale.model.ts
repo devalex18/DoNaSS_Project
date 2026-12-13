@@ -1,7 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { Customer, Payment, Product, Sale, SaleItem, User, Variant } from '@prisma/client';
 import prisma from '../config/db';
-import { LAYAWAY_DAYS, SALE_STATUS, SALE_TYPES } from '../config/constants';
+import {
+  DEFAULT_COMMISSION_AMOUNT,
+  LAYAWAY_DAYS,
+  SALE_STATUS,
+  SALE_TYPES,
+} from '../config/constants';
 import { httpError } from '../config/httpError';
 import { AddPaymentInput, CreateSaleInput } from '../validators/sale.validator';
 
@@ -15,6 +20,22 @@ export type SaleWithRelations = Sale & {
   items: SaleItemWithVariant[];
   payments: Payment[];
 };
+
+export interface SaleSearchFilters {
+  userId?: number;
+  type?: string;
+  status?: string;
+  customerId?: number;
+  from?: Date;
+  to?: Date;
+}
+
+export interface CommissionRateEntry {
+  id: number;
+  amount: number;
+  effectiveFrom: string;
+  updatedByUserId: number | null;
+}
 
 const SALE_INCLUDE = {
   customer: { select: { id: true, name: true, phone: true } },
@@ -34,6 +55,50 @@ const SALE_INCLUDE = {
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+let nextCommissionRateId = 1;
+const INITIAL_COMMISSION_ENTRY: CommissionRateEntry = {
+  id: nextCommissionRateId++,
+  amount: DEFAULT_COMMISSION_AMOUNT,
+  effectiveFrom: new Date(0).toISOString(),
+  updatedByUserId: null,
+};
+
+const commissionRateHistory: CommissionRateEntry[] = [INITIAL_COMMISSION_ENTRY];
+
+export function getCurrentCommissionRate(): CommissionRateEntry {
+  return commissionRateHistory[commissionRateHistory.length - 1] ?? INITIAL_COMMISSION_ENTRY;
+}
+
+export function getCommissionHistory(): CommissionRateEntry[] {
+  return [...commissionRateHistory].reverse();
+}
+
+export function setCommissionRate(amount: number, updatedByUserId: number): CommissionRateEntry {
+  const entry: CommissionRateEntry = {
+    id: nextCommissionRateId++,
+    amount: roundMoney(amount),
+    effectiveFrom: new Date().toISOString(),
+    updatedByUserId,
+  };
+  commissionRateHistory.push(entry);
+  return entry;
+}
+
+export function getCommissionAmountForDate(date: Date): number {
+  const targetMs = date.getTime();
+  let applicable = INITIAL_COMMISSION_ENTRY.amount;
+
+  for (const entry of commissionRateHistory) {
+    if (new Date(entry.effectiveFrom).getTime() <= targetMs) {
+      applicable = entry.amount;
+    } else {
+      break;
+    }
+  }
+
+  return applicable;
 }
 
 export function calculateDaysLeft(dueDate: Date | null): number | null {
@@ -65,18 +130,61 @@ export async function findSaleById(id: number): Promise<SaleWithRelations | null
   });
 }
 
-export async function findSales(
-  filters: { userId?: number; type?: string; status?: string; customerId?: number } = {}
-): Promise<SaleWithRelations[]> {
+export async function findSales(filters: SaleSearchFilters = {}): Promise<SaleWithRelations[]> {
+  const createdAtFilter =
+    filters.from || filters.to
+      ? {
+          createdAt: {
+            ...(filters.from ? { gte: filters.from } : {}),
+            ...(filters.to ? { lte: filters.to } : {}),
+          },
+        }
+      : {};
+
   return prisma.sale.findMany({
     where: {
       ...(filters.userId !== undefined ? { userId: filters.userId } : {}),
       ...(filters.type !== undefined ? { type: filters.type } : {}),
       ...(filters.status !== undefined ? { status: filters.status } : {}),
       ...(filters.customerId !== undefined ? { customerId: filters.customerId } : {}),
+      ...createdAtFilter,
     },
     include: SALE_INCLUDE,
     orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function findCommissionableSales(
+  filters: { userId?: number; from?: Date; to?: Date } = {}
+): Promise<SaleWithRelations[]> {
+  const createdAtFilter =
+    filters.from || filters.to
+      ? {
+          createdAt: {
+            ...(filters.from ? { gte: filters.from } : {}),
+            ...(filters.to ? { lte: filters.to } : {}),
+          },
+        }
+      : {};
+
+  const candidates = await prisma.sale.findMany({
+    where: {
+      ...(filters.userId !== undefined ? { userId: filters.userId } : {}),
+      status: { in: [SALE_STATUS.PAID, SALE_STATUS.DELIVERED] },
+      exchanges: { none: {} },
+      ...createdAtFilter,
+    },
+    include: SALE_INCLUDE,
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return candidates.filter((sale) => {
+    if (sale.type === SALE_TYPES.LAYAWAY && sale.status !== SALE_STATUS.DELIVERED) {
+      return false;
+    }
+    const total = roundMoney(Number(sale.total));
+    const paid = roundMoney(sale.payments.reduce((acc, p) => acc + Number(p.amount), 0));
+    return paid >= total - 0.001;
   });
 }
 
