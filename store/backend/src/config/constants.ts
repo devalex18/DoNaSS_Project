@@ -38,8 +38,16 @@ export const SALE_STATUS = Object.freeze({
   PAID: 'pagada',
   LAYAWAY: 'apartado',
   DELIVERED: 'entregada',
+  SHIPPED: 'enviada',
   EXPIRED: 'vencida',
 } as const);
+
+export const ESTAFETA_TRACKING_REGEX = /^(\d{10}|\d{22})$/;
+
+export function buildEstafetaTrackingUrl(trackingNumber: string | null | undefined): string | null {
+  if (!trackingNumber) return null;
+  return `https://cs.estafeta.com/es/Tracking/searchByGet?wayBill=${encodeURIComponent(trackingNumber)}&wayBillType=1&isShipmentDetail=False`;
+}
 
 export const PAYMENT_METHODS = Object.freeze({
   CASH: 'efectivo',

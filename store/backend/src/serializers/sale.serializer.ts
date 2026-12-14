@@ -1,5 +1,16 @@
-import { STORE_TICKET_POLICY } from '../config/constants';
+import { buildEstafetaTrackingUrl, STORE_TICKET_POLICY } from '../config/constants';
 import { calculateDaysLeft, SaleWithRelations } from '../models/sale.model';
+
+export interface PublicShippingAddressDto {
+  fullName: string;
+  street: string;
+  number: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  phone: string;
+}
 
 export interface PublicSaleItemDto {
   id: number;
@@ -27,6 +38,10 @@ export interface PublicSaleDto {
   type: string;
   status: string;
   isShipping: boolean;
+  shippingAddress: PublicShippingAddressDto | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  shippedAt: Date | null;
   createdAt: Date;
   dueDate: Date | null;
   daysLeft: number | null;
@@ -84,12 +99,38 @@ export function serializeSale(sale: SaleWithRelations): PublicSaleDto {
       }))
     : [];
 
+    const shippingAddress: PublicShippingAddressDto | null =
+    sale.isShipping &&
+    sale.shippingFullName &&
+    sale.shippingStreet &&
+    sale.shippingNumber &&
+    sale.shippingNeighborhood &&
+    sale.shippingCity &&
+    sale.shippingState &&
+    sale.shippingZipCode &&
+    sale.shippingPhone
+      ? {
+          fullName: sale.shippingFullName,
+          street: sale.shippingStreet,
+          number: sale.shippingNumber,
+          neighborhood: sale.shippingNeighborhood,
+          city: sale.shippingCity,
+          state: sale.shippingState,
+          zipCode: sale.shippingZipCode,
+          phone: sale.shippingPhone,
+        }
+      : null;
+      
   return {
     id: sale.id,
     folio: sale.folio,
     type: sale.type,
     status: sale.status,
     isShipping: sale.isShipping,
+    shippingAddress,
+    trackingNumber: sale.trackingNumber ?? null,
+    trackingUrl: buildEstafetaTrackingUrl(sale.trackingNumber),
+    shippedAt: sale.shippedAt ?? null,
     createdAt: sale.createdAt,
     dueDate: sale.dueDate ?? null,
     daysLeft: calculateDaysLeft(sale.dueDate ?? null),

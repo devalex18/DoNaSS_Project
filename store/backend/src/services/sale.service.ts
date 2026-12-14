@@ -6,6 +6,7 @@ import {
   deliverLayawayRecord,
   findSaleById,
   findSales,
+  registerSaleTrackingRecord,
   SaleWithRelations,
 } from '../models/sale.model';
 import { SessionUser } from '../types/express';
@@ -54,4 +55,12 @@ export async function deliverLayaway(
   userId: number
 ): Promise<SaleWithRelations> {
   return deliverLayawayRecord(saleId, userId);
+}
+
+export async function registerSaleTracking(
+  saleId: number,
+  trackingNumber: string,
+  userId: number
+): Promise<SaleWithRelations> {
+  return registerSaleTrackingRecord(saleId, trackingNumber, userId);
 }

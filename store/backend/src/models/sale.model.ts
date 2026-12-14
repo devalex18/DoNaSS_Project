@@ -3,7 +3,7 @@ import { Customer, Payment, Product, Sale, SaleItem, User, Variant } from '@pris
 import prisma from '../config/db';
 import { LAYAWAY_DAYS, SALE_STATUS, SALE_TYPES } from '../config/constants';
 import { httpError } from '../config/httpError';
-import { AddPaymentInput, CreateSaleInput } from '../validators/sale.validator';
+import { AddPaymentInput, CreateSaleInput, ShippingAddressInput } from '../validators/sale.validator';
 
 export type SaleItemWithVariant = SaleItem & {
   variant: Variant & { product: Product };
@@ -66,7 +66,7 @@ export async function findSaleById(id: number): Promise<SaleWithRelations | null
 }
 
 export async function findSales(
-  filters: { userId?: number; type?: string; status?: string; customerId?: number } = {}
+  filters: { userId?: number; type?: string; status?: string; customerId?: number; isShipping?: boolean } = {}
 ): Promise<SaleWithRelations[]> {
   return prisma.sale.findMany({
     where: {
@@ -74,6 +74,7 @@ export async function findSales(
       ...(filters.type !== undefined ? { type: filters.type } : {}),
       ...(filters.status !== undefined ? { status: filters.status } : {}),
       ...(filters.customerId !== undefined ? { customerId: filters.customerId } : {}),
+      ...(filters.isShipping !== undefined ? { isShipping: filters.isShipping } : {}),
     },
     include: SALE_INCLUDE,
     orderBy: { createdAt: 'desc' },
@@ -99,6 +100,54 @@ export async function createSaleRecord(
     });
     if (!customer) {
       throw httpError(404, 'Cliente no encontrado');
+    }
+
+    let resolvedAddress: ShippingAddressInput | null = null;
+
+    if (input.isShipping) {
+      if (input.shippingAddress) {
+        resolvedAddress = input.shippingAddress;
+      } else if (input.reusePreviousAddress) {
+        if (
+          !customer.shippingFullName ||
+          !customer.shippingStreet ||
+          !customer.shippingNumber ||
+          !customer.shippingNeighborhood ||
+          !customer.shippingCity ||
+          !customer.shippingState ||
+          !customer.shippingZipCode ||
+          !customer.shippingPhone
+        ) {
+          throw httpError(422, 'El cliente no tiene una dirección de envío previa registrada');
+        }
+
+        resolvedAddress = {
+          fullName: customer.shippingFullName,
+          street: customer.shippingStreet,
+          number: customer.shippingNumber,
+          neighborhood: customer.shippingNeighborhood,
+          city: customer.shippingCity,
+          state: customer.shippingState,
+          zipCode: customer.shippingZipCode,
+          phone: customer.shippingPhone,
+        };
+      }
+
+      if (resolvedAddress) {
+        await tx.customer.update({
+          where: { id: customer.id },
+          data: {
+            shippingFullName: resolvedAddress.fullName,
+            shippingStreet: resolvedAddress.street,
+            shippingNumber: resolvedAddress.number,
+            shippingNeighborhood: resolvedAddress.neighborhood,
+            shippingCity: resolvedAddress.city,
+            shippingState: resolvedAddress.state,
+            shippingZipCode: resolvedAddress.zipCode,
+            shippingPhone: resolvedAddress.phone,
+          },
+        });
+      }
     }
 
     const variants = await tx.variant.findMany({
@@ -202,6 +251,18 @@ export async function createSaleRecord(
         status,
         isShipping: input.isShipping,
         total,
+        ...(resolvedAddress
+          ? {
+              shippingFullName: resolvedAddress.fullName,
+              shippingStreet: resolvedAddress.street,
+              shippingNumber: resolvedAddress.number,
+              shippingNeighborhood: resolvedAddress.neighborhood,
+              shippingCity: resolvedAddress.city,
+              shippingState: resolvedAddress.state,
+              shippingZipCode: resolvedAddress.zipCode,
+              shippingPhone: resolvedAddress.phone,
+            }
+          : {}),
         dueDate,
         items: {
           create: preparedItems.map((item) => ({
@@ -346,6 +407,67 @@ export async function deliverLayawayRecord(
     return tx.sale.update({
       where: { id: saleId },
       data: { status: SALE_STATUS.DELIVERED },
+      include: SALE_INCLUDE,
+    });
+  });
+}
+
+export async function registerSaleTrackingRecord(
+  saleId: number,
+  trackingNumber: string,
+  userId: number
+): Promise<SaleWithRelations> {
+  return prisma.$transaction(async (tx) => {
+    const sale = await tx.sale.findUnique({
+      where: { id: saleId },
+      include: SALE_INCLUDE,
+    });
+
+    if (!sale) {
+      throw httpError(404, 'Venta o apartado no encontrado');
+    }
+
+    if (!sale.isShipping) {
+      throw httpError(409, 'Esta operación no está marcada como envío');
+    }
+
+    if (sale.status === SALE_STATUS.EXPIRED) {
+      throw httpError(409, 'No se puede registrar guía en un apartado vencido');
+    }
+
+    if (sale.status === SALE_STATUS.LAYAWAY) {
+      throw httpError(409, 'El pedido debe estar liquidado antes de registrar el envío');
+    }
+
+    if (sale.type === SALE_TYPES.LAYAWAY && sale.status === SALE_STATUS.PAID) {
+      for (const item of sale.items) {
+        await tx.variant.update({
+          where: { id: item.variantId },
+          data: {
+            stock: { decrement: item.quantity },
+            reservedStock: { decrement: item.quantity },
+          },
+        });
+
+        await tx.stockMovement.create({
+          data: {
+            variantId: item.variantId,
+            userId,
+            previousValue: item.variant.stock,
+            newValue: item.variant.stock - item.quantity,
+            reason: 'venta',
+          },
+        });
+      }
+    }
+
+    return tx.sale.update({
+      where: { id: saleId },
+      data: {
+        trackingNumber,
+        status: SALE_STATUS.SHIPPED,
+        shippedAt: sale.shippedAt ?? new Date(),
+      },
       include: SALE_INCLUDE,
     });
   });
