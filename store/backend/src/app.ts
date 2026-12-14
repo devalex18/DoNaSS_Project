@@ -6,6 +6,7 @@ import config from './config';
 import { SECURITY, SESSION_COOKIE_OPTIONS } from './config/constants';
 import routes from './routes';
 import { errorHandler } from './middlewares/errorHandler';
+import reportRoutes from './routes/report.routes';
 
 const app = express();
 
@@ -39,5 +40,7 @@ app.use(
 app.use('/api', routes);
 
 app.use(errorHandler);
+
+app.use('/api/reports', reportRoutes);
 
 export default app;
