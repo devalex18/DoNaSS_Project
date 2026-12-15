@@ -68,7 +68,7 @@ export function calculateDaysSince(date: Date): number {
 export async function lookupEligibleSales(q: string): Promise<EligibleSaleForExchange[]> {
   return prisma.sale.findMany({
     where: {
-      status: { in: [SALE_STATUS.PAID, SALE_STATUS.DELIVERED] },
+      status: { in: [SALE_STATUS.PAID, SALE_STATUS.DELIVERED, SALE_STATUS.SHIPPED] },
       OR: [
         { folio: { contains: q, mode: 'insensitive' } },
         { customer: { name: { contains: q, mode: 'insensitive' } } },
@@ -123,12 +123,12 @@ export async function createExchangeRecord(
         exchanges: true,
       },
     });
-
     if (!sale) {
       throw httpError(404, 'Venta original no encontrada');
     }
-
-    if (sale.status !== SALE_STATUS.PAID && sale.status !== SALE_STATUS.DELIVERED) {
+    if (
+      sale.status !== SALE_STATUS.PAID && sale.status !== SALE_STATUS.DELIVERED && sale.status !== SALE_STATUS.SHIPPED
+    ){
       throw httpError(
         409,
         'Solo se pueden realizar cambios sobre ventas liquidadas o apartados entregados'

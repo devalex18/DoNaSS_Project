@@ -7,6 +7,7 @@ import {
   getCommission,
   getCommissionSummary,
   list,
+  registerTracking,
   updateCommission,
 } from '../controllers/sale.controller';
 import { ROLES } from '../config/constants';
@@ -18,6 +19,7 @@ import {
   commissionReportQuerySchema,
   createSaleSchema,
   listSalesQuerySchema,
+  registerTrackingSchema,
   updateCommissionSchema,
 } from '../validators/sale.validator';
 
@@ -44,5 +46,6 @@ router.get('/:id', getById);
 router.post('/', validate(createSaleSchema), create);
 router.post('/:id/payments', validate(addPaymentSchema), addPayment);
 router.patch('/:id/deliver', deliver);
+router.patch('/:id/tracking', validate(registerTrackingSchema), registerTracking);
 
 export default router;

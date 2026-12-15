@@ -10,6 +10,7 @@ import {
   findSales,
   getCommissionHistory,
   getCurrentCommissionRate,
+  registerSaleTrackingRecord,
   SaleWithRelations,
   setCommissionRate,
 } from '../models/sale.model';
@@ -54,6 +55,7 @@ export async function listSales(
     type: filters.type,
     status: filters.status,
     customerId: filters.customerId,
+    isShipping: filters.isShipping,
     from: filters.from ? new Date(filters.from) : undefined,
     to: filters.to ? new Date(filters.to) : undefined,
   };
@@ -101,6 +103,14 @@ export async function deliverLayaway(
   userId: number
 ): Promise<SaleWithRelations> {
   return deliverLayawayRecord(saleId, userId);
+}
+
+export async function registerSaleTracking(
+  saleId: number,
+  trackingNumber: string,
+  userId: number
+): Promise<SaleWithRelations> {
+  return registerSaleTrackingRecord(saleId, trackingNumber, userId);
 }
 
 export async function getCommissionSettings(user: SessionUser): Promise<CommissionSettingsResponse> {

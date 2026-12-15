@@ -9,6 +9,7 @@ import {
   getSaleById,
   listSales,
   registerSale,
+  registerSaleTracking,
   updateCommissionSettings,
 } from '../services/sale.service';
 import { CommissionReportQuery, ListSalesQuery } from '../validators/sale.validator';
@@ -64,6 +65,20 @@ export async function deliver(req: Request, res: Response, next: NextFunction): 
   try {
     const id = parseSaleId(req.params.id);
     const sale = await deliverLayaway(id, req.user!.id);
+    res.status(200).json(serializeSale(sale));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function registerTracking(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const id = parseSaleId(req.params.id);
+    const sale = await registerSaleTracking(id, req.body.trackingNumber, req.user!.id);
     res.status(200).json(serializeSale(sale));
   } catch (err) {
     next(err);
