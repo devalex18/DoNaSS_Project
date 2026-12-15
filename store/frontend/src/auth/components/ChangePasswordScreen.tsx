@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Alert, Button, Input } from '../../components/atoms';
+import { Card, FormField } from '../../components/molecules';
+import { PageHeader } from '../../components/organisms';
+import { PageTemplate } from '../../components/templates';
 import { extractApiError } from '../../conf/axios';
-import { Alert } from '../../components/atoms/Alert';
 import { useAuth } from '../context/useAuth';
 
 export function ChangePasswordScreen() {
@@ -51,19 +54,12 @@ export function ChangePasswordScreen() {
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none';
-
   return (
-    <div className="mx-auto max-w-md space-y-5 px-4 py-8">
-      <div>
-        <h1 className="text-2xl font-bold text-ink">
-          {isForced ? 'Actualiza tu contraseña temporal' : 'Mi cuenta - Cambiar contraseña'}
-        </h1>
-        <p className="mt-1 text-sm text-stone-600">
-          {user.name} ({user.email})
-        </p>
-      </div>
+    <PageTemplate maxWidth="sm">
+      <PageHeader
+        title={isForced ? 'Actualiza tu contraseña temporal' : 'Mi cuenta - Cambiar contraseña'}
+        subtitle={`${user.name} (${user.email})`}
+      />
 
       {isForced && (
         <Alert
@@ -75,80 +71,65 @@ export function ChangePasswordScreen() {
       {error && <Alert variant="error" message={error} />}
       {success && <Alert variant="success" message={success} />}
 
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="space-y-4 rounded-xl border border-stone-200 bg-white p-5 shadow-xs"
-      >
-        <div>
-          <label htmlFor="cp-current" className="mb-1 block text-sm font-medium text-ink">
-            Contraseña actual *
-          </label>
-          <input
-            id="cp-current"
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            autoComplete="current-password"
-            maxLength={72}
-            className={inputClass}
-          />
-        </div>
+      <Card padding="lg">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <FormField id="cp-current" label="Contraseña actual" required>
+            <Input
+              id="cp-current"
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              autoComplete="current-password"
+              maxLength={72}
+            />
+          </FormField>
 
-        <div>
-          <label htmlFor="cp-new" className="mb-1 block text-sm font-medium text-ink">
-            Nueva contraseña *
-          </label>
-          <input
+          <FormField
             id="cp-new"
-            type="password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            autoComplete="new-password"
-            maxLength={72}
-            className={inputClass}
-          />
-          <p className="mt-1 text-xs text-stone-500">
-            Mínimo 8 caracteres, con letras y números. Debe ser distinta a la actual.
-          </p>
-        </div>
-
-        <div>
-          <label htmlFor="cp-confirm" className="mb-1 block text-sm font-medium text-ink">
-            Confirmar nueva contraseña *
-          </label>
-          <input
-            id="cp-confirm"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            autoComplete="new-password"
-            maxLength={72}
-            className={inputClass}
-          />
-        </div>
-
-        <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full cursor-pointer rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover disabled:opacity-60"
+            label="Nueva contraseña"
+            required
+            helperText="Mínimo 8 caracteres, con letras y números. Debe ser distinta a la actual."
           >
-            {submitting ? 'Guardando...' : 'Guardar contraseña'}
-          </button>
+            <Input
+              id="cp-new"
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              autoComplete="new-password"
+              maxLength={72}
+            />
+          </FormField>
 
-          {!isForced && (
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              disabled={submitting}
-              className="w-full cursor-pointer rounded-lg border border-brand bg-white px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-amber-50 sm:w-auto"
-            >
-              Cancelar
-            </button>
-          )}
-        </div>
-      </form>
-    </div>
+          <FormField id="cp-confirm" label="Confirmar nueva contraseña" required>
+            <Input
+              id="cp-confirm"
+              type="password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+              maxLength={72}
+            />
+          </FormField>
+
+          <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+            <Button type="submit" fullWidth loading={submitting}>
+              {submitting ? 'Guardando...' : 'Guardar contraseña'}
+            </Button>
+
+            {!isForced && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => navigate('/')}
+                disabled={submitting}
+                className="w-full sm:w-auto"
+              >
+                Cancelar
+              </Button>
+            )}
+          </div>
+        </form>
+      </Card>
+    </PageTemplate>
   );
 }
