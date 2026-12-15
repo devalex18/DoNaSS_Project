@@ -1,6 +1,9 @@
 import { client } from '../../conf/axios';
 import type {
   AddPaymentPayload,
+  CommissionReportFilters,
+  CommissionReportResponse,
+  CommissionSettingsResponse,
   CreateSalePayload,
   SaleDto,
   SaleListFilters,
@@ -36,5 +39,33 @@ export async function addSalePayment(
 
 export async function deliverLayaway(saleId: number): Promise<SaleDto> {
   const response = await client.patch<SaleDto>(`/sales/${saleId}/deliver`);
+  return response.data;
+}
+
+export async function getCommissionSettings(): Promise<CommissionSettingsResponse> {
+  const response = await client.get<CommissionSettingsResponse>('/sales/commission/settings');
+  return response.data;
+}
+
+export async function updateCommissionSettings(
+  amount: number
+): Promise<CommissionSettingsResponse> {
+  const response = await client.put<CommissionSettingsResponse>('/sales/commission/settings', {
+    amount,
+  });
+  return response.data;
+}
+
+export async function getCommissionReport(
+  filters: CommissionReportFilters = {}
+): Promise<CommissionReportResponse> {
+  const params: Record<string, string | number> = {};
+  if (filters.employeeId !== undefined) params.employeeId = filters.employeeId;
+  if (filters.from) params.from = filters.from;
+  if (filters.to) params.to = filters.to;
+
+  const response = await client.get<CommissionReportResponse>('/sales/commission/report', {
+    params,
+  });
   return response.data;
 }

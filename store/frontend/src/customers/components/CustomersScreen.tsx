@@ -173,11 +173,9 @@ export function CustomersScreen() {
           variant={
             sale.status === 'pagada' || sale.status === 'entregada'
               ? 'success'
-              : sale.status === 'enviada'
-                ? 'info'
-                : sale.status === 'vencida'
-                  ? 'danger'
-                  : 'warning'
+              : sale.status === 'vencida'
+                ? 'danger'
+                : 'warning'
           }
         >
           <span className="capitalize">{sale.status}</span>
@@ -314,20 +312,6 @@ export function CustomersScreen() {
                       {selectedCustomer.socialMediaProfile || 'No registrada'}
                     </span>
                   </div>
-                  {selectedCustomer.shippingAddress && (
-                    <div className="sm:col-span-2">
-                      Última dirección de envío:{' '}
-                      <span className="font-medium text-ink">
-                        {selectedCustomer.shippingAddress.street}{' '}
-                        {selectedCustomer.shippingAddress.number},{' '}
-                        {selectedCustomer.shippingAddress.neighborhood},{' '}
-                        {selectedCustomer.shippingAddress.city},{' '}
-                        {selectedCustomer.shippingAddress.state} CP{' '}
-                        {selectedCustomer.shippingAddress.zipCode} (Tel:{' '}
-                        {selectedCustomer.shippingAddress.phone})
-                      </span>
-                    </div>
-                  )}
                 </div>
 
                 {customerSales.length === 0 ? (

@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Printer, Search } from 'lucide-react';
 import { useAuth } from '../../auth/context/useAuth';
-import { Alert } from '../../components/atoms/Alert';
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Checkbox,
+  Input,
+  Select,
+} from '../../components/atoms';
+import { ActionPanel, Card, FormField } from '../../components/molecules';
+import { DataTable, PageHeader, TicketCard, type DataTableColumn } from '../../components/organisms';
+import { PageTemplate } from '../../components/templates';
 import { extractApiError } from '../../conf/axios';
 import { searchProducts } from '../../products/services/products.service';
 import type { ProductItem } from '../../products/types/Product';
 import type { PaymentMethod } from '../../sales/types/Sale';
+import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
 import {
   createExchange,
   listExchanges,
@@ -25,21 +37,6 @@ interface VariantOption {
   color: string;
   price: number;
   availableStock: number;
-}
-
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency: 'MXN',
-  }).format(amount);
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('es-MX', { dateStyle: 'medium' });
-}
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export function ExchangesScreen() {
@@ -113,7 +110,8 @@ export function ExchangesScreen() {
       for (const variant of product.variants) {
         if (variant.availableStock <= 0) continue;
         if (q) {
-          const text = `${product.name} ${product.sku} ${variant.size} ${variant.color}`.toLowerCase();
+          const text =
+            `${product.name} ${product.sku} ${variant.size} ${variant.color}`.toLowerCase();
           if (!text.includes(q)) continue;
         }
         list.push({
@@ -261,15 +259,77 @@ export function ExchangesScreen() {
     }
   };
 
+  const historyColumns: Array<DataTableColumn<ExchangeDto>> = [
+    {
+      key: 'folio',
+      header: 'Folio',
+      cellClassName: 'font-mono font-semibold text-ink',
+      render: (ex) => (
+        <div>
+          <div>{ex.folio}</div>
+          <div className="font-sans text-xs font-normal text-ink-muted">
+            {formatDate(ex.createdAt)}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'sale',
+      header: 'Venta / Cliente',
+      render: (ex) => (
+        <div>
+          <div className="font-mono text-ink">{ex.originalSale.folio}</div>
+          <div className="text-ink-secondary">{ex.originalSale.customer.name}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'returnedItem',
+      header: 'Devuelta',
+      cellClassName: 'text-ink-secondary',
+      render: (ex) =>
+        `${ex.returnedItem.productName} (${ex.returnedItem.size} · ${ex.returnedItem.color})`,
+    },
+    {
+      key: 'newItem',
+      header: 'Nueva',
+      cellClassName: 'text-ink-secondary',
+      render: (ex) => `${ex.newItem.productName} (${ex.newItem.size} · ${ex.newItem.color})`,
+    },
+    {
+      key: 'reason',
+      header: 'Motivo',
+      render: (ex) => (
+        <Badge variant={ex.reason === 'defecto_fabrica' ? 'warning' : 'neutral'}>
+          {ex.reason === 'defecto_fabrica' ? 'Defecto de fábrica' : 'Normal'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'difference',
+      header: 'Diferencia',
+      cellClassName: 'font-medium text-ink',
+      render: (ex) => formatCurrency(ex.difference),
+    },
+    {
+      key: 'ticket',
+      header: 'Ticket',
+      align: 'right',
+      render: (ex) => (
+        <Button type="button" variant="outline" size="sm" onClick={() => setTicketExchange(ex)}>
+          Ver ticket
+        </Button>
+      ),
+    },
+  ];
+
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-4 py-6">
-      <div className="print:hidden">
-        <h1 className="text-2xl font-bold text-ink">Cambios de prenda</h1>
-        <p className="mt-1 text-sm text-stone-600">
-          Busca el ticket original, valida condiciones o defecto de fábrica y registra el cambio por
-          una prenda de igual o mayor precio.
-        </p>
-      </div>
+    <PageTemplate>
+      <PageHeader
+        className="print:hidden"
+        title="Cambios de prenda"
+        subtitle="Busca el ticket original, valida condiciones o defecto de fábrica y registra el cambio por una prenda de igual o mayor precio."
+      />
 
       {error && (
         <div className="print:hidden">
@@ -283,54 +343,58 @@ export function ExchangesScreen() {
       )}
 
       {ticketExchange && (
-        <div className="rounded-xl border border-brand bg-white p-5 shadow-xs print:border-none print:shadow-none">
-          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-dashed border-stone-300 pb-3">
+        <TicketCard
+          title="DON NACHO - TICKET DE CAMBIO"
+          folio={`Folio cambio: ${ticketExchange.folio} | Venta original: ${ticketExchange.originalSale.folio}`}
+          onClose={() => setTicketExchange(null)}
+          closeLabel="Cerrar ticket"
+          policy={ticketExchange.policy}
+          actions={
+            <>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => window.print()}
+                leftIcon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Imprimir / Guardar PDF
+              </Button>
+              <ButtonLink to={`/ticket/${ticketExchange.originalSale.id}`} variant="outline" size="sm">
+                Ver ticket original
+              </ButtonLink>
+            </>
+          }
+        >
+          <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
             <div>
-              <h2 className="font-julius text-lg text-ink">DON NACHO - TICKET DE CAMBIO</h2>
-              <p className="font-mono text-xs text-stone-600">
-                Folio cambio: {ticketExchange.folio} | Venta original:{' '}
-                {ticketExchange.originalSale.folio}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTicketExchange(null)}
-              className="cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-stone-50 print:hidden"
-            >
-              Cerrar ticket
-            </button>
-          </div>
-
-          <div className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
-            <div>
-              <span className="text-stone-500">Cliente: </span>
+              <span className="text-ink-muted">Cliente: </span>
               <span className="font-medium text-ink">
                 {ticketExchange.originalSale.customer.name} (
                 {ticketExchange.originalSale.customer.phone})
               </span>
             </div>
             <div>
-              <span className="text-stone-500">Fecha: </span>
+              <span className="text-ink-muted">Fecha: </span>
               <span className="font-medium text-ink">
                 {formatDateTime(ticketExchange.createdAt)}
               </span>
             </div>
             <div>
-              <span className="text-stone-500">Prenda devuelta: </span>
+              <span className="text-ink-muted">Prenda devuelta: </span>
               <span className="font-medium text-ink">
                 {ticketExchange.returnedItem.productName} ({ticketExchange.returnedItem.size} ·{' '}
                 {ticketExchange.returnedItem.color})
               </span>
             </div>
             <div>
-              <span className="text-stone-500">Prenda nueva: </span>
+              <span className="text-ink-muted">Prenda nueva: </span>
               <span className="font-medium text-ink">
                 {ticketExchange.newItem.productName} ({ticketExchange.newItem.size} ·{' '}
                 {ticketExchange.newItem.color})
               </span>
             </div>
             <div>
-              <span className="text-stone-500">Motivo: </span>
+              <span className="text-ink-muted">Motivo: </span>
               <span className="font-medium text-ink">
                 {ticketExchange.reason === 'defecto_fabrica'
                   ? `Defecto de fábrica (${ticketExchange.defectDescription || 'Sin detalle'})`
@@ -338,7 +402,7 @@ export function ExchangesScreen() {
               </span>
             </div>
             <div>
-              <span className="text-stone-500">Diferencia pagada: </span>
+              <span className="text-ink-muted">Diferencia pagada: </span>
               <span className="font-bold text-ink">
                 {formatCurrency(ticketExchange.difference)}
                 {ticketExchange.payment
@@ -351,388 +415,278 @@ export function ExchangesScreen() {
               </span>
             </div>
             <div>
-              <span className="text-stone-500">Atendió: </span>
+              <span className="text-ink-muted">Atendió: </span>
               <span className="font-medium text-ink">{ticketExchange.employee.name}</span>
             </div>
             {ticketExchange.authorizedBy && (
               <div>
-                <span className="text-stone-500">Autorizó fuera de plazo: </span>
+                <span className="text-ink-muted">Autorizó fuera de plazo: </span>
                 <span className="font-medium text-ink">
                   {ticketExchange.authorizedBy.name}
                 </span>
               </div>
             )}
           </div>
-
-          <p className="mt-3 border-t border-dashed border-stone-300 pt-2 text-[11px] text-stone-600">
-            {ticketExchange.policy}
-          </p>
-
-          <div className="mt-3 flex flex-wrap gap-2 print:hidden">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="cursor-pointer rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-ink hover:bg-brand-hover"
-            >
-              Imprimir / Guardar PDF
-            </button>
-            <Link
-              to={`/ticket/${ticketExchange.originalSale.id}`}
-              className="rounded-lg border border-brand bg-white px-4 py-2 text-xs font-medium text-ink no-underline hover:bg-amber-50"
-            >
-              Ver ticket original
-            </Link>
-          </div>
-        </div>
+        </TicketCard>
       )}
 
-      <form
-        onSubmit={handleLookupSales}
-        noValidate
-        className="rounded-xl border border-stone-200 bg-white p-4 shadow-xs print:hidden"
-      >
-        <h2 className="mb-2 text-base font-semibold text-ink">1. Buscar ticket de compra</h2>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            type="text"
-            value={lookupQuery}
-            onChange={(e) => setLookupQuery(e.target.value)}
-            placeholder="Folio (ej. V-2026...), nombre o teléfono del cliente..."
-            maxLength={100}
-            className="flex-1 rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={searchingSales}
-            className="cursor-pointer rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover disabled:opacity-60"
-          >
-            {searchingSales ? 'Buscando...' : 'Buscar ticket'}
-          </button>
-        </div>
+      <Card padding="md" className="print:hidden">
+        <form onSubmit={handleLookupSales} noValidate className="space-y-3">
+          <h2 className="text-base font-semibold text-ink">1. Buscar ticket de compra</h2>
 
-        {hasSearchedSales && (
-          <div className="mt-3">
-            {matchingSales.length === 0 ? (
-              <p className="text-xs text-stone-600">
-                No se encontraron ventas liquidadas o apartados entregados con esa búsqueda.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {matchingSales.map((sale) => (
-                  <div
-                    key={sale.id}
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs ${
-                      selectedSale?.id === sale.id
-                        ? 'border-brand bg-amber-50/40'
-                        : 'border-stone-200 bg-stone-50/40'
-                    }`}
-                  >
-                    <div>
-                      <span className="font-mono font-semibold text-ink">{sale.folio}</span>
-                      <span className="mx-2 text-stone-400">|</span>
-                      <span className="font-medium text-ink">
-                        {sale.customer.name} ({sale.customer.phone})
-                      </span>
-                      <span className="mx-2 text-stone-400">|</span>
-                      <span className="text-stone-600">
-                        {formatDate(sale.createdAt)} (hace {sale.daysSinceSale} días)
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectSale(sale)}
-                      className="cursor-pointer rounded-lg border border-brand bg-white px-3 py-1.5 font-medium text-ink hover:bg-amber-50"
-                    >
-                      {selectedSale?.id === sale.id ? 'Seleccionado' : 'Elegir para cambio'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </form>
-
-      {selectedSale && (
-        <form
-          onSubmit={handleConfirmExchange}
-          noValidate
-          className="space-y-4 rounded-xl border border-brand bg-white p-5 shadow-xs print:hidden"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
-            <h2 className="text-base font-semibold text-ink">
-              2. Registrar cambio sobre {selectedSale.folio}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setSelectedSale(null)}
-              className="cursor-pointer text-xs font-medium text-stone-600 hover:underline"
-            >
-              Cancelar
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div>
-              <label
-                htmlFor="returned-variant"
-                className="mb-1 block text-xs font-medium text-ink"
-              >
-                Prenda que devuelve el cliente *
-              </label>
-              <select
-                id="returned-variant"
-                value={returnedVariantId}
-                onChange={(e) => setReturnedVariantId(Number(e.target.value))}
-                className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-              >
-                <option value={0}>Selecciona una prenda...</option>
-                {selectedSale.items.map((item) => (
-                  <option
-                    key={item.variantId}
-                    value={item.variantId}
-                    disabled={item.remainingQty <= 0}
-                  >
-                    {item.productName} ({item.size} · {item.color}) - {formatCurrency(item.unitPrice)}{' '}
-                    [{item.remainingQty} disp. para cambio]
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="exchange-reason" className="mb-1 block text-xs font-medium text-ink">
-                Motivo del cambio *
-              </label>
-              <select
-                id="exchange-reason"
-                value={reason}
-                onChange={(e) => setReason(e.target.value as ExchangeReason)}
-                className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-              >
-                <option value="normal">
-                  Cambio normal (talla/modelo - máx. {selectedSale.windowDays.normal} días)
-                </option>
-                <option value="defecto_fabrica">
-                  Defecto de fábrica (máx. {selectedSale.windowDays.defect} días)
-                </option>
-              </select>
-            </div>
-          </div>
-
-          {isOutOfWindow && (
-            <div
-              className={`rounded-lg border p-3 text-xs ${
-                isAdmin
-                  ? 'border-amber-300 bg-amber-50 text-amber-900'
-                  : 'border-red-300 bg-red-50 text-red-800'
-              }`}
-            >
-              Esta compra tiene {selectedSale.daysSinceSale} días (plazo configurado:{' '}
-              {maxAllowedDays} días).{' '}
-              {isAdmin
-                ? 'Como Administrador, al confirmar autorizarás este cambio fuera de plazo.'
-                : 'Solo un Administrador puede autorizar cambios fuera de plazo.'}
-            </div>
-          )}
-
-          {reason === 'normal' ? (
-            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs text-ink">
-              <input
-                type="checkbox"
-                checked={conditionConfirmed}
-                onChange={(e) => setConditionConfirmed(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[#E3B04B]"
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                aria-hidden="true"
               />
-              <span>
-                Confirmo que la prenda está limpia, sin olores ni señales de uso y conserva sus
-                etiquetas originales (el stock disponible aumentará en 1 unidad).
-              </span>
-            </label>
-          ) : (
-            <div>
-              <label
-                htmlFor="defect-description"
-                className="mb-1 block text-xs font-medium text-ink"
-              >
-                Descripción del defecto de fábrica *
-              </label>
-              <input
-                id="defect-description"
+              <Input
                 type="text"
-                value={defectDescription}
-                onChange={(e) => setDefectDescription(e.target.value)}
-                placeholder="Ej. Cierre atorado, costura descosida..."
-                maxLength={255}
-                className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
+                value={lookupQuery}
+                onChange={(e) => setLookupQuery(e.target.value)}
+                placeholder="Folio (ej. V-2026...), nombre o teléfono del cliente..."
+                maxLength={100}
+                className="pl-9"
               />
-              <p className="mt-1 text-[11px] text-stone-500">
-                La prenda devuelta se registrará como defectuosa y no volverá al inventario general.
-              </p>
             </div>
-          )}
-
-          <div className="space-y-2 border-t border-stone-200 pt-3">
-            <label htmlFor="new-variant-filter" className="block text-xs font-medium text-ink">
-              Prenda nueva (igual o mayor precio) *
-            </label>
-            <input
-              id="new-variant-filter"
-              type="text"
-              value={productFilter}
-              onChange={(e) => setProductFilter(e.target.value)}
-              placeholder="Filtrar catálogo por nombre, SKU, talla o color..."
-              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-            />
-            <select
-              value={newVariantId}
-              onChange={(e) => setNewVariantId(Number(e.target.value))}
-              className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-            >
-              <option value={0}>Selecciona la prenda nueva...</option>
-              {variantOptions.map((opt) => (
-                <option key={opt.variantId} value={opt.variantId}>
-                  {opt.productName} · {opt.size} / {opt.color} ({opt.sku}) —{' '}
-                  {formatCurrency(opt.price)} (Disp: {opt.availableStock})
-                </option>
-              ))}
-            </select>
+            <Button type="submit" loading={searchingSales}>
+              {searchingSales ? 'Buscando...' : 'Buscar ticket'}
+            </Button>
           </div>
 
-          {difference !== null && (
-            <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm">
-              {difference < 0 ? (
-                <p className="font-medium text-red-700">
-                  La prenda nueva ({formatCurrency(selectedNewVariant!.price)}) cuesta menos que la
-                  devuelta ({formatCurrency(returnedItem!.unitPrice)}). No se aceptan reembolsos ni
-                  saldo a favor.
-                </p>
-              ) : difference === 0 ? (
-                <p className="font-medium text-emerald-800">
-                  Mismo precio ({formatCurrency(selectedNewVariant!.price)}). Diferencia a pagar:
-                  $0.00.
+          {hasSearchedSales && (
+            <div className="pt-1">
+              {matchingSales.length === 0 ? (
+                <p className="text-xs text-ink-secondary">
+                  No se encontraron ventas liquidadas o apartados entregados con esa búsqueda.
                 </p>
               ) : (
-                <div className="space-y-3">
-                  <p className="font-semibold text-ink">
-                    Diferencia a pagar por el cliente: {formatCurrency(difference)}
-                  </p>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="diff-method"
-                        className="mb-1 block text-xs font-medium text-ink"
+                <div className="space-y-2">
+                  {matchingSales.map((sale) => {
+                    const isSelected = selectedSale?.id === sale.id;
+                    return (
+                      <div
+                        key={sale.id}
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs ${
+                          isSelected
+                            ? 'border-brand-border bg-brand-soft/60'
+                            : 'border-border bg-surface-subtle'
+                        }`}
                       >
-                        Método de pago *
-                      </label>
-                      <select
-                        id="diff-method"
-                        value={paymentMethod}
-                        onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                        className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-                      >
-                        <option value="efectivo">Efectivo</option>
-                        <option value="transferencia">Transferencia</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="diff-ref" className="mb-1 block text-xs font-medium text-ink">
-                        Referencia {paymentMethod === 'transferencia' ? '*' : '(opcional)'}
-                      </label>
-                      <input
-                        id="diff-ref"
-                        type="text"
-                        value={reference}
-                        onChange={(e) => setReference(e.target.value)}
-                        disabled={paymentMethod !== 'transferencia'}
-                        placeholder="Ej. TRF-9988"
-                        maxLength={100}
-                        className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none disabled:bg-stone-100 disabled:text-stone-400"
-                      />
-                    </div>
-                  </div>
+                        <div>
+                          <span className="font-mono font-semibold text-ink">{sale.folio}</span>
+                          <span className="mx-2 text-ink-muted">|</span>
+                          <span className="font-medium text-ink">
+                            {sale.customer.name} ({sale.customer.phone})
+                          </span>
+                          <span className="mx-2 text-ink-muted">|</span>
+                          <span className="text-ink-secondary">
+                            {formatDate(sale.createdAt)} (hace {sale.daysSinceSale} días)
+                          </span>
+                        </div>
+                        <Button
+                          type="button"
+                          variant={isSelected ? 'secondary' : 'outline'}
+                          size="sm"
+                          onClick={() => handleSelectSale(sale)}
+                        >
+                          {isSelected ? 'Seleccionado' : 'Elegir para cambio'}
+                        </Button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
           )}
-
-          <button
-            type="submit"
-            disabled={submitting || (difference !== null && difference < 0) || (isOutOfWindow && !isAdmin)}
-            className="cursor-pointer rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? 'Procesando cambio...' : 'Confirmar cambio'}
-          </button>
         </form>
+      </Card>
+
+      {selectedSale && (
+        <ActionPanel
+          className="print:hidden"
+          title={`2. Registrar cambio sobre ${selectedSale.folio}`}
+          onClose={() => setSelectedSale(null)}
+          closeLabel="Cancelar"
+        >
+          <form onSubmit={handleConfirmExchange} noValidate className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <FormField id="returned-variant" label="Prenda que devuelve el cliente" required>
+                <Select
+                  id="returned-variant"
+                  value={returnedVariantId}
+                  onChange={(e) => setReturnedVariantId(Number(e.target.value))}
+                >
+                  <option value={0}>Selecciona una prenda...</option>
+                  {selectedSale.items.map((item) => (
+                    <option
+                      key={item.variantId}
+                      value={item.variantId}
+                      disabled={item.remainingQty <= 0}
+                    >
+                      {item.productName} ({item.size} · {item.color}) -{' '}
+                      {formatCurrency(item.unitPrice)} [{item.remainingQty} disp. para cambio]
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+
+              <FormField id="exchange-reason" label="Motivo del cambio" required>
+                <Select
+                  id="exchange-reason"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value as ExchangeReason)}
+                >
+                  <option value="normal">
+                    Cambio normal (talla/modelo - máx. {selectedSale.windowDays.normal} días)
+                  </option>
+                  <option value="defecto_fabrica">
+                    Defecto de fábrica (máx. {selectedSale.windowDays.defect} días)
+                  </option>
+                </Select>
+              </FormField>
+            </div>
+
+            {isOutOfWindow && (
+              <Alert
+                variant={isAdmin ? 'warning' : 'error'}
+                message={`Esta compra tiene ${selectedSale.daysSinceSale} días (plazo configurado: ${maxAllowedDays} días). ${
+                  isAdmin
+                    ? 'Como Administrador, al confirmar autorizarás este cambio fuera de plazo.'
+                    : 'Solo un Administrador puede autorizar cambios fuera de plazo.'
+                }`}
+              />
+            )}
+
+            {reason === 'normal' ? (
+              <Card variant="subtle" padding="sm">
+                <Checkbox
+                  checked={conditionConfirmed}
+                  onChange={(e) => setConditionConfirmed(e.target.checked)}
+                  label="Confirmo que la prenda está limpia, sin olores ni señales de uso y conserva sus etiquetas originales (el stock disponible aumentará en 1 unidad)."
+                />
+              </Card>
+            ) : (
+              <FormField
+                id="defect-description"
+                label="Descripción del defecto de fábrica"
+                required
+                helperText="La prenda devuelta se registrará como defectuosa y no volverá al inventario general."
+              >
+                <Input
+                  id="defect-description"
+                  type="text"
+                  value={defectDescription}
+                  onChange={(e) => setDefectDescription(e.target.value)}
+                  placeholder="Ej. Cierre atorado, costura descosida..."
+                  maxLength={255}
+                />
+              </FormField>
+            )}
+
+            <div className="space-y-2 border-t border-border pt-3">
+              <FormField
+                id="new-variant-filter"
+                label="Prenda nueva (igual o mayor precio)"
+                required
+              >
+                <Input
+                  id="new-variant-filter"
+                  type="text"
+                  value={productFilter}
+                  onChange={(e) => setProductFilter(e.target.value)}
+                  placeholder="Filtrar catálogo por nombre, SKU, talla o color..."
+                  className="mb-2"
+                />
+                <Select
+                  value={newVariantId}
+                  onChange={(e) => setNewVariantId(Number(e.target.value))}
+                >
+                  <option value={0}>Selecciona la prenda nueva...</option>
+                  {variantOptions.map((opt) => (
+                    <option key={opt.variantId} value={opt.variantId}>
+                      {opt.productName} · {opt.size} / {opt.color} ({opt.sku}) —{' '}
+                      {formatCurrency(opt.price)} (Disp: {opt.availableStock})
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+            </div>
+
+            {difference !== null && (
+              <Card variant="subtle" padding="sm">
+                {difference < 0 ? (
+                  <p className="text-sm font-medium text-danger">
+                    La prenda nueva ({formatCurrency(selectedNewVariant!.price)}) cuesta menos que la
+                    devuelta ({formatCurrency(returnedItem!.unitPrice)}). No se aceptan reembolsos ni
+                    saldo a favor.
+                  </p>
+                ) : difference === 0 ? (
+                  <p className="text-sm font-medium text-success">
+                    Mismo precio ({formatCurrency(selectedNewVariant!.price)}). Diferencia a pagar:
+                    $0.00.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-sm font-semibold text-ink">
+                      Diferencia a pagar por el cliente: {formatCurrency(difference)}
+                    </p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <FormField id="diff-method" label="Método de pago" required>
+                        <Select
+                          id="diff-method"
+                          value={paymentMethod}
+                          onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+                        >
+                          <option value="efectivo">Efectivo</option>
+                          <option value="transferencia">Transferencia</option>
+                        </Select>
+                      </FormField>
+
+                      <FormField
+                        id="diff-ref"
+                        label={`Referencia ${paymentMethod === 'transferencia' ? '' : '(opcional)'}`}
+                        required={paymentMethod === 'transferencia'}
+                      >
+                        <Input
+                          id="diff-ref"
+                          type="text"
+                          value={reference}
+                          onChange={(e) => setReference(e.target.value)}
+                          disabled={paymentMethod !== 'transferencia'}
+                          placeholder="Ej. TRF-9988"
+                          maxLength={100}
+                        />
+                      </FormField>
+                    </div>
+                  </div>
+                )}
+              </Card>
+            )}
+
+            <Button
+              type="submit"
+              loading={submitting}
+              disabled={(difference !== null && difference < 0) || (isOutOfWindow && !isAdmin)}
+            >
+              {submitting ? 'Procesando cambio...' : 'Confirmar cambio'}
+            </Button>
+          </form>
+        </ActionPanel>
       )}
 
-      <div className="rounded-xl border border-stone-200 bg-white shadow-xs print:hidden">
-        <div className="border-b border-stone-200 px-4 py-3">
-          <h2 className="text-base font-semibold text-ink">Historial reciente de cambios</h2>
-        </div>
-
-        {loadingHistory ? (
-          <div className="p-6 text-center text-sm text-stone-600">Cargando cambios...</div>
-        ) : exchanges.length === 0 ? (
-          <div className="p-6 text-center text-sm text-stone-600">
-            Aún no hay cambios de prenda registrados.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-stone-200 bg-stone-50 font-semibold text-ink uppercase">
-                  <th className="px-4 py-3">Folio</th>
-                  <th className="px-4 py-3">Venta / Cliente</th>
-                  <th className="px-4 py-3">Devuelta</th>
-                  <th className="px-4 py-3">Nueva</th>
-                  <th className="px-4 py-3">Motivo</th>
-                  <th className="px-4 py-3">Diferencia</th>
-                  <th className="px-4 py-3 text-right">Ticket</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-200">
-                {exchanges.map((ex) => (
-                  <tr key={ex.id} className="hover:bg-amber-50/30">
-                    <td className="px-4 py-3 font-mono font-semibold text-ink">
-                      {ex.folio}
-                      <div className="text-[11px] font-normal text-stone-500">
-                        {formatDate(ex.createdAt)}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-mono text-ink">{ex.originalSale.folio}</div>
-                      <div className="text-stone-600">{ex.originalSale.customer.name}</div>
-                    </td>
-                    <td className="px-4 py-3 text-stone-700">
-                      {ex.returnedItem.productName} ({ex.returnedItem.size} ·{' '}
-                      {ex.returnedItem.color})
-                    </td>
-                    <td className="px-4 py-3 text-stone-700">
-                      {ex.newItem.productName} ({ex.newItem.size} · {ex.newItem.color})
-                    </td>
-                    <td className="px-4 py-3 text-stone-700">
-                      {ex.reason === 'defecto_fabrica' ? 'Defecto de fábrica' : 'Normal'}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-ink">
-                      {formatCurrency(ex.difference)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setTicketExchange(ex)}
-                        className="cursor-pointer rounded-lg border border-brand bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-amber-50"
-                      >
-                        Ver ticket
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <div className="space-y-2 print:hidden">
+        <h2 className="text-base font-semibold text-ink">Historial reciente de cambios</h2>
+        <DataTable
+          compact
+          columns={historyColumns}
+          data={exchanges}
+          keyExtractor={(ex) => ex.id}
+          loading={loadingHistory}
+          loadingMessage="Cargando cambios..."
+          emptyMessage="Aún no hay cambios de prenda registrados."
+        />
       </div>
-    </div>
+    </PageTemplate>
   );
 }

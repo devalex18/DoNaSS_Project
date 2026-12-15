@@ -1,29 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Printer } from 'lucide-react';
+import { useParams } from 'react-router-dom';
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Divider,
+  Spinner,
+} from '../../components/atoms';
+import { TicketCard } from '../../components/organisms';
+import { PageTemplate } from '../../components/templates';
 import { extractApiError } from '../../conf/axios';
-import { Alert } from '../../components/atoms/Alert';
+import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
 import { getSaleById } from '../services/sales.service';
 import type { SaleDto } from '../types/Sale';
-
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency: 'MXN',
-  }).format(amount);
-}
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString('es-MX', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('es-MX', {
-    dateStyle: 'medium',
-  });
-}
 
 export function TicketScreen() {
   const { id } = useParams<{ id: string }>();
@@ -56,23 +47,20 @@ export function TicketScreen() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-md px-4 py-12 text-center text-sm text-stone-600">
-        Cargando ticket...
-      </div>
+      <PageTemplate maxWidth="sm" className="flex justify-center py-12">
+        <Spinner size="md" label="Cargando ticket..." />
+      </PageTemplate>
     );
   }
 
   if (error || !sale) {
     return (
-      <div className="mx-auto max-w-md space-y-4 px-4 py-8">
+      <PageTemplate maxWidth="sm">
         <Alert variant="error" message={error || 'No se encontró el ticket'} />
-        <Link
-          to="/"
-          className="inline-block rounded-lg border border-brand bg-white px-4 py-2 text-sm font-medium text-ink no-underline hover:bg-amber-50"
-        >
+        <ButtonLink to="/" variant="outline">
           Volver al inicio
-        </Link>
-      </div>
+        </ButtonLink>
+      </PageTemplate>
     );
   }
 
@@ -83,41 +71,51 @@ export function TicketScreen() {
   };
 
   return (
-    <div className="mx-auto max-w-md space-y-4 px-4 py-6">
-      <div className="rounded-xl border border-stone-200 bg-white p-6 shadow-xs print:border-none print:p-0 print:shadow-none">
-        <div className="border-b border-dashed border-stone-300 pb-4 text-center">
-          <h1 className="font-julius text-2xl tracking-wider text-ink">DON NACHO</h1>
-          <p className="font-julius text-xs tracking-widest text-stone-500 uppercase">Novedades</p>
-          <p className="mt-2 font-mono text-sm font-semibold text-ink">Folio: {sale.folio}</p>
-        </div>
-
-        <div className="space-y-1.5 border-b border-dashed border-stone-300 py-3 text-xs text-stone-700">
-          <div className="flex justify-between">
+    <PageTemplate maxWidth="sm">
+      <TicketCard
+        title="DON NACHO"
+        subtitle="Novedades"
+        folio={`Folio: ${sale.folio}`}
+        centeredHeader
+        policy={sale.policy}
+      >
+        <div className="space-y-1.5 text-xs text-ink-secondary">
+          <div className="flex justify-between gap-2">
             <span>Fecha:</span>
             <span className="font-medium text-ink">{formatDateTime(sale.createdAt)}</span>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-2">
             <span>Operación:</span>
             <span className="font-medium text-ink capitalize">{sale.type}</span>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-2">
             <span>Estado:</span>
-            <span className="font-medium text-ink capitalize">{sale.status}</span>
+            <Badge
+              variant={
+                sale.status === 'pagada' || sale.status === 'entregada'
+                  ? 'success'
+                  : sale.status === 'vencida'
+                    ? 'danger'
+                    : 'warning'
+              }
+            >
+              <span className="capitalize">{sale.status}</span>
+            </Badge>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-2">
             <span>Cliente:</span>
-            <span className="font-medium text-ink">
+            <span className="text-right font-medium text-ink">
               {sale.customer.name} ({sale.customer.phone})
             </span>
           </div>
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-2">
             <span>Atendió:</span>
             <span className="font-medium text-ink">{sale.employee.name}</span>
           </div>
           {sale.dueDate && (
-            <div className="flex justify-between">
+            <div className="flex justify-between gap-2">
               <span>Fecha límite (apartado):</span>
-              <span className="font-semibold text-ink">
+              <span className="text-right font-semibold text-ink">
                 {formatDate(sale.dueDate)}
                 {sale.daysLeft !== null && sale.balance > 0
                   ? sale.daysLeft < 0
@@ -127,107 +125,97 @@ export function TicketScreen() {
               </span>
             </div>
           )}
-          <div className="flex justify-between">
-            <span>Envío:</span>
-            <span className="font-medium text-ink">{sale.isShipping ? 'Sí (Estafeta)' : 'En tienda'}</span>
-          </div>
         </div>
 
-        <div className="border-b border-dashed border-stone-300 py-3">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-stone-200 text-stone-500 uppercase">
-                <th className="pb-1.5">Prenda</th>
-                <th className="pb-1.5 text-center">Cant.</th>
-                <th className="pb-1.5 text-right">Subtotal</th>
+        <Divider variant="dashed" />
+
+        <table className="w-full text-left text-xs">
+          <thead>
+            <tr className="border-b border-border text-ink-muted uppercase">
+              <th className="pb-1.5">Prenda</th>
+              <th className="pb-1.5 text-center">Cant.</th>
+              <th className="pb-1.5 text-right">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {sale.items.map((item) => (
+              <tr key={item.id}>
+                <td className="py-1.5 pr-2 text-ink">
+                  <div className="font-medium">{item.productName}</div>
+                  <div className="text-xs text-ink-muted">
+                    {item.size} · {item.color} ({formatCurrency(item.unitPrice)})
+                  </div>
+                </td>
+                <td className="py-1.5 text-center text-ink">{item.quantity}</td>
+                <td className="py-1.5 text-right font-medium text-ink">
+                  {formatCurrency(item.subtotal)}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {sale.items.map((item) => (
-                <tr key={item.id}>
-                  <td className="py-1.5 pr-2 text-ink">
-                    <div className="font-medium">{item.productName}</div>
-                    <div className="text-[11px] text-stone-500">
-                      {item.size} · {item.color} ({formatCurrency(item.unitPrice)})
-                    </div>
-                  </td>
-                  <td className="py-1.5 text-center text-ink">{item.quantity}</td>
-                  <td className="py-1.5 text-right font-medium text-ink">
-                    {formatCurrency(item.subtotal)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
 
-        <div className="space-y-1.5 border-b border-dashed border-stone-300 py-3 text-sm">
+        <Divider variant="dashed" />
+
+        <div className="space-y-1.5 text-sm">
           <div className="flex justify-between font-bold text-ink">
             <span>Total:</span>
             <span>{formatCurrency(sale.total)}</span>
           </div>
-          <div className="flex justify-between text-xs text-stone-700">
+          <div className="flex justify-between text-xs text-ink-secondary">
             <span>Pagado:</span>
             <span className="font-medium text-ink">{formatCurrency(sale.paidAmount)}</span>
           </div>
-          <div className="flex justify-between text-xs text-stone-700">
+          <div className="flex justify-between text-xs text-ink-secondary">
             <span>Saldo pendiente:</span>
             <span className="font-semibold text-ink">{formatCurrency(sale.balance)}</span>
           </div>
-          <div className="flex justify-between text-xs text-stone-700">
+          <div className="flex justify-between text-xs text-ink-secondary">
             <span>Estado del pago:</span>
             <span className="font-medium text-ink">{paymentStatusLabels[sale.paymentStatus]}</span>
           </div>
         </div>
 
-        <div className="border-b border-dashed border-stone-300 py-3">
+        <Divider variant="dashed" />
+
+        <div>
           <p className="mb-1.5 text-xs font-semibold text-ink uppercase">Historial de pagos</p>
-          <div className="space-y-1 text-xs text-stone-700">
+          <div className="space-y-1.5 text-xs text-ink-secondary">
             {sale.payments.map((p) => (
               <div key={p.id} className="flex items-start justify-between gap-2">
                 <div>
                   <span className="font-medium text-ink capitalize">{p.method}</span>
-                  {p.reference && <span className="ml-1 font-mono text-[11px]">({p.reference})</span>}
-                  <div className="text-[11px] text-stone-500">{formatDateTime(p.paidAt)}</div>
+                  {p.reference && <span className="ml-1 font-mono">({p.reference})</span>}
+                  <div className="text-xs text-ink-muted">{formatDateTime(p.paidAt)}</div>
                 </div>
                 <span className="font-medium text-ink">{formatCurrency(p.amount)}</span>
               </div>
             ))}
           </div>
         </div>
-
-        <p className="pt-3 text-center text-[11px] leading-relaxed text-stone-600">{sale.policy}</p>
-      </div>
+      </TicketCard>
 
       <div className="flex flex-col gap-2 sm:flex-row print:hidden">
-        <button
+        <Button
           type="button"
+          fullWidth
           onClick={() => window.print()}
-          className="w-full cursor-pointer rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover"
+          leftIcon={<Printer className="h-4 w-4" aria-hidden="true" />}
         >
           Imprimir / Guardar PDF
-        </button>
-        <Link
-          to="/venta-nueva"
-          className="w-full rounded-lg border border-brand bg-white px-4 py-2.5 text-center text-sm font-medium text-ink no-underline transition-colors hover:bg-amber-50"
-        >
+        </Button>
+        <ButtonLink to="/venta-nueva" variant="outline" fullWidth>
           Nueva venta
-        </Link>
+        </ButtonLink>
         {sale.type === 'apartado' && (
-          <Link
-            to="/apartados"
-            className="w-full rounded-lg border border-brand bg-white px-4 py-2.5 text-center text-sm font-medium text-ink no-underline transition-colors hover:bg-amber-50"
-          >
+          <ButtonLink to="/apartados" variant="outline" fullWidth>
             Ver apartados
-          </Link>
+          </ButtonLink>
         )}
-        <Link
-          to="/"
-          className="w-full rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-center text-sm font-medium text-ink no-underline transition-colors hover:bg-stone-100 sm:w-auto"
-        >
+        <ButtonLink to="/" variant="outline" className="w-full sm:w-auto">
           Inicio
-        </Link>
+        </ButtonLink>
       </div>
-    </div>
+    </PageTemplate>
   );
 }

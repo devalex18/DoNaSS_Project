@@ -26,7 +26,6 @@ export interface SaleDto {
   folio: string;
   type: SaleType;
   status: string;
-  isShipping: boolean;
   createdAt: string;
   dueDate: string | null;
   daysLeft: number | null;
@@ -70,4 +69,36 @@ export interface SaleListFilters {
   type?: SaleType;
   status?: string;
   customerId?: number;
+}
+
+export interface CommissionRateEntry {
+  id: number;
+  tipo: 'monto_fijo' | 'porcentaje';
+  valor: number;
+  amount: number;
+  vigenteDesde: string;
+  effectiveFrom: string;
+}
+
+export interface CommissionSettingsResponse {
+  current: CommissionRateEntry;
+  history: CommissionRateEntry[];
+}
+
+export interface CommissionReportFilters {
+  employeeId?: number;
+  from?: string;
+  to?: string;
+}
+
+export interface CommissionReportResponse {
+  filters: {
+    employeeId: number | null;
+    from: string | null;
+    to: string | null;
+  };
+  currentCommissionPerSale: number;
+  salesCount: number;
+  totalSold: number;
+  commissionEarned: number;
 }

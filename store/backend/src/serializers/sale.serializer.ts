@@ -1,16 +1,5 @@
-import { buildEstafetaTrackingUrl, STORE_TICKET_POLICY } from '../config/constants';
+import { STORE_TICKET_POLICY } from '../config/constants';
 import { calculateDaysLeft, SaleWithRelations } from '../models/sale.model';
-
-export interface PublicShippingAddressDto {
-  fullName: string;
-  street: string;
-  number: string;
-  neighborhood: string;
-  city: string;
-  state: string;
-  zipCode: string;
-  phone: string;
-}
 
 export interface PublicSaleItemDto {
   id: number;
@@ -38,10 +27,6 @@ export interface PublicSaleDto {
   type: string;
   status: string;
   isShipping: boolean;
-  shippingAddress: PublicShippingAddressDto | null;
-  trackingNumber: string | null;
-  trackingUrl: string | null;
-  shippedAt: Date | null;
   createdAt: Date;
   dueDate: Date | null;
   daysLeft: number | null;
@@ -71,12 +56,12 @@ export function serializeSale(sale: SaleWithRelations): PublicSaleDto {
   const total = roundMoney(Number(sale.total));
   const payments = Array.isArray(sale.payments)
     ? sale.payments.map((p) => ({
-        id: p.id,
-        amount: roundMoney(Number(p.amount)),
-        method: p.method,
-        reference: p.reference ?? null,
-        paidAt: p.paidAt,
-      }))
+      id: p.id,
+      amount: roundMoney(Number(p.amount)),
+      method: p.method,
+      reference: p.reference ?? null,
+      paidAt: p.paidAt,
+    }))
     : [];
 
   const paidAmount = roundMoney(payments.reduce((sum, p) => sum + p.amount, 0));
@@ -87,50 +72,24 @@ export function serializeSale(sale: SaleWithRelations): PublicSaleDto {
 
   const items: PublicSaleItemDto[] = Array.isArray(sale.items)
     ? sale.items.map((item) => ({
-        id: item.id,
-        variantId: item.variantId,
-        productName: item.variant.product.name,
-        sku: item.variant.product.sku,
-        size: item.variant.size,
-        color: item.variant.color,
-        quantity: item.quantity,
-        unitPrice: roundMoney(Number(item.unitPrice)),
-        subtotal: roundMoney(Number(item.subtotal)),
-      }))
+      id: item.id,
+      variantId: item.variantId,
+      productName: item.variant.product.name,
+      sku: item.variant.product.sku,
+      size: item.variant.size,
+      color: item.variant.color,
+      quantity: item.quantity,
+      unitPrice: roundMoney(Number(item.unitPrice)),
+      subtotal: roundMoney(Number(item.subtotal)),
+    }))
     : [];
 
-    const shippingAddress: PublicShippingAddressDto | null =
-    sale.isShipping &&
-    sale.shippingFullName &&
-    sale.shippingStreet &&
-    sale.shippingNumber &&
-    sale.shippingNeighborhood &&
-    sale.shippingCity &&
-    sale.shippingState &&
-    sale.shippingZipCode &&
-    sale.shippingPhone
-      ? {
-          fullName: sale.shippingFullName,
-          street: sale.shippingStreet,
-          number: sale.shippingNumber,
-          neighborhood: sale.shippingNeighborhood,
-          city: sale.shippingCity,
-          state: sale.shippingState,
-          zipCode: sale.shippingZipCode,
-          phone: sale.shippingPhone,
-        }
-      : null;
-      
   return {
     id: sale.id,
     folio: sale.folio,
     type: sale.type,
     status: sale.status,
     isShipping: sale.isShipping,
-    shippingAddress,
-    trackingNumber: sale.trackingNumber ?? null,
-    trackingUrl: buildEstafetaTrackingUrl(sale.trackingNumber),
-    shippedAt: sale.shippedAt ?? null,
     createdAt: sale.createdAt,
     dueDate: sale.dueDate ?? null,
     daysLeft: calculateDaysLeft(sale.dueDate ?? null),
