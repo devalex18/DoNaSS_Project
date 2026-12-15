@@ -4,12 +4,15 @@ import { serializeSale, serializeSaleList } from '../serializers/sale.serializer
 import {
   addSalePayment,
   deliverLayaway,
+  getCommissionReport,
+  getCommissionSettings,
   getSaleById,
   listSales,
   registerSale,
   registerSaleTracking,
+  updateCommissionSettings,
 } from '../services/sale.service';
-import { ListSalesQuery } from '../validators/sale.validator';
+import { CommissionReportQuery, ListSalesQuery } from '../validators/sale.validator';
 
 function parseSaleId(rawId: string | undefined): number {
   const id = Number(rawId);
@@ -77,6 +80,38 @@ export async function registerTracking(
     const id = parseSaleId(req.params.id);
     const sale = await registerSaleTracking(id, req.body.trackingNumber, req.user!.id);
     res.status(200).json(serializeSale(sale));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getCommission(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const data = await getCommissionSettings(req.user!);
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateCommission(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const data = await updateCommissionSettings(req.user!, req.body);
+    res.status(200).json(data);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getCommissionSummary(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const filters = (res.locals.validatedQuery ?? {}) as CommissionReportQuery;
+    const data = await getCommissionReport(req.user!, filters);
+    res.status(200).json(data);
   } catch (err) {
     next(err);
   }

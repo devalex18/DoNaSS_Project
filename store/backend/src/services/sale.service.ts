@@ -1,16 +1,44 @@
-import { ROLES, SALE_TYPES } from '../config/constants';
+import { DEFAULT_COMMISSION_AMOUNT, ROLES, SALE_TYPES } from '../config/constants';
 import { httpError } from '../config/httpError';
 import {
   addPaymentRecord,
+  CommissionRateEntry,
   createSaleRecord,
   deliverLayawayRecord,
+  findCommissionableSales,
   findSaleById,
   findSales,
+  getCommissionHistory,
+  getCurrentCommissionRate,
   registerSaleTrackingRecord,
   SaleWithRelations,
+  setCommissionRate,
 } from '../models/sale.model';
 import { SessionUser } from '../types/express';
-import { AddPaymentInput, CreateSaleInput, ListSalesQuery } from '../validators/sale.validator';
+import {
+  AddPaymentInput,
+  CommissionReportQuery,
+  CreateSaleInput,
+  ListSalesQuery,
+  UpdateCommissionInput,
+} from '../validators/sale.validator';
+
+export interface CommissionSettingsResponse {
+  current: CommissionRateEntry;
+  history: CommissionRateEntry[];
+}
+
+export interface CommissionReportResponse {
+  filters: {
+    employeeId: number | null;
+    from: string | null;
+    to: string | null;
+  };
+  currentCommissionPerSale: number;
+  salesCount: number;
+  totalSold: number;
+  commissionEarned: number;
+}
 
 export async function registerSale(
   input: CreateSaleInput,
@@ -23,10 +51,30 @@ export async function listSales(
   user: SessionUser,
   filters: ListSalesQuery = {}
 ): Promise<SaleWithRelations[]> {
-  if (user.role === ROLES.ADMIN || filters.type === SALE_TYPES.LAYAWAY) {
-    return findSales(filters);
+  const mappedFilters = {
+    type: filters.type,
+    status: filters.status,
+    customerId: filters.customerId,
+    isShipping: filters.isShipping,
+    from: filters.from ? new Date(filters.from) : undefined,
+    to: filters.to ? new Date(filters.to) : undefined,
+  };
+
+  if (user.role === ROLES.ADMIN) {
+    return findSales({
+      ...mappedFilters,
+      ...(filters.employeeId !== undefined ? { userId: filters.employeeId } : {}),
+    });
   }
-  return findSales({ ...filters, userId: user.id });
+
+  if (filters.type === SALE_TYPES.LAYAWAY) {
+    return findSales({
+      ...mappedFilters,
+      type: SALE_TYPES.LAYAWAY,
+    });
+  }
+
+  return findSales({ ...mappedFilters, userId: user.id });
 }
 
 export async function getSaleById(id: number, user: SessionUser): Promise<SaleWithRelations> {
@@ -63,4 +111,81 @@ export async function registerSaleTracking(
   userId: number
 ): Promise<SaleWithRelations> {
   return registerSaleTrackingRecord(saleId, trackingNumber, userId);
+}
+
+export async function getCommissionSettings(user: SessionUser): Promise<CommissionSettingsResponse> {
+  if (user.role !== ROLES.ADMIN) {
+    throw httpError(403, 'Solo el administrador puede consultar la configuración de comisiones');
+  }
+  const [current, history] = await Promise.all([
+    getCurrentCommissionRate(),
+    getCommissionHistory(),
+  ]);
+  return {
+    current,
+    history,
+  };
+}
+
+export async function updateCommissionSettings(
+  user: SessionUser,
+  input: UpdateCommissionInput
+): Promise<CommissionSettingsResponse> {
+  if (user.role !== ROLES.ADMIN) {
+    throw httpError(403, 'Solo el administrador puede modificar la comisión');
+  }
+  const updated = await setCommissionRate(input.amount);
+  const history = await getCommissionHistory();
+  return {
+    current: updated,
+    history,
+  };
+}
+
+export async function getCommissionReport(
+  user: SessionUser,
+  query: CommissionReportQuery = {}
+): Promise<CommissionReportResponse> {
+  if (user.role !== ROLES.ADMIN) {
+    throw httpError(403, 'Solo el administrador puede consultar el reporte de comisiones');
+  }
+
+  const [sales, history, currentRate] = await Promise.all([
+    findCommissionableSales({
+      userId: query.employeeId,
+      from: query.from ? new Date(query.from) : undefined,
+      to: query.to ? new Date(query.to) : undefined,
+    }),
+    getCommissionHistory(),
+    getCurrentCommissionRate(),
+  ]);
+
+  let totalSold = 0;
+  let commissionEarned = 0;
+
+  for (const sale of sales) {
+    const saleTotal = Number(sale.total);
+    const saleTime = new Date(sale.createdAt).getTime();
+    const applicable = history.find((entry) => entry.vigenteDesde.getTime() <= saleTime);
+    const rateValue = applicable ? applicable.amount : DEFAULT_COMMISSION_AMOUNT;
+    const saleCommission =
+      applicable?.tipo === 'porcentaje'
+        ? Math.round(((saleTotal * rateValue) / 100) * 100) / 100
+        : rateValue;
+
+    totalSold = Math.round((totalSold + saleTotal) * 100) / 100;
+    commissionEarned = Math.round((commissionEarned + saleCommission) * 100) / 100;
+  }
+
+  return {
+    filters: {
+      employeeId: query.employeeId ?? null,
+      from: query.from ?? null,
+      to: query.to ?? null,
+    },
+    currentCommissionPerSale: currentRate.amount,
+    salesCount: sales.length,
+    totalSold,
+    commissionEarned,
+  };
 }

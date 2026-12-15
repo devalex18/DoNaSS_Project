@@ -1,7 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { Customer, Payment, Product, Sale, SaleItem, User, Variant } from '@prisma/client';
 import prisma from '../config/db';
-import { LAYAWAY_DAYS, SALE_STATUS, SALE_TYPES } from '../config/constants';
+import {
+  DEFAULT_COMMISSION_AMOUNT,
+  LAYAWAY_DAYS,
+  SALE_STATUS,
+  SALE_TYPES,
+} from '../config/constants';
 import { httpError } from '../config/httpError';
 import { AddPaymentInput, CreateSaleInput, ShippingAddressInput } from '../validators/sale.validator';
 
@@ -15,6 +20,25 @@ export type SaleWithRelations = Sale & {
   items: SaleItemWithVariant[];
   payments: Payment[];
 };
+
+export interface SaleSearchFilters {
+  userId?: number;
+  type?: string;
+  status?: string;
+  customerId?: number;
+  isShipping?: boolean;
+  from?: Date;
+  to?: Date;
+}
+
+export interface CommissionRateEntry {
+  id: number;
+  tipo: 'monto_fijo' | 'porcentaje';
+  valor: number;
+  amount: number;
+  vigenteDesde: Date;
+  effectiveFrom: string;
+}
 
 const SALE_INCLUDE = {
   customer: { select: { id: true, name: true, phone: true } },
@@ -34,6 +58,95 @@ const SALE_INCLUDE = {
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function mapCommissionRow(row: {
+  id: number;
+  tipo: string;
+  valor: { toString(): string } | number;
+  vigenteDesde: Date;
+}): CommissionRateEntry {
+  const numericValue = roundMoney(Number(row.valor));
+  const tipo = row.tipo === 'porcentaje' ? 'porcentaje' : 'monto_fijo';
+  return {
+    id: row.id,
+    tipo,
+    valor: numericValue,
+    amount: numericValue,
+    vigenteDesde: row.vigenteDesde,
+    effectiveFrom: row.vigenteDesde.toISOString(),
+  };
+}
+
+export async function getCurrentCommissionRate(): Promise<CommissionRateEntry> {
+  const latest = await prisma.commissionConfig.findFirst({
+    orderBy: [{ vigenteDesde: 'desc' }, { id: 'desc' }],
+  });
+
+  if (!latest) {
+    const fallbackDate = new Date(0);
+    return {
+      id: 0,
+      tipo: 'monto_fijo',
+      valor: DEFAULT_COMMISSION_AMOUNT,
+      amount: DEFAULT_COMMISSION_AMOUNT,
+      vigenteDesde: fallbackDate,
+      effectiveFrom: fallbackDate.toISOString(),
+    };
+  }
+
+  return mapCommissionRow(latest);
+}
+
+export async function getCommissionHistory(): Promise<CommissionRateEntry[]> {
+  const rows = await prisma.commissionConfig.findMany({
+    orderBy: [{ vigenteDesde: 'desc' }, { id: 'desc' }],
+  });
+
+  if (rows.length === 0) {
+    return [await getCurrentCommissionRate()];
+  }
+
+  return rows.map(mapCommissionRow);
+}
+
+export async function setCommissionRate(
+  amount: number,
+  tipo: 'monto_fijo' | 'porcentaje' = 'monto_fijo',
+  vigenteDesde: Date = new Date()
+): Promise<CommissionRateEntry> {
+  const created = await prisma.commissionConfig.create({
+    data: {
+      tipo,
+      valor: roundMoney(amount),
+      vigenteDesde,
+    },
+  });
+
+  return mapCommissionRow(created);
+}
+
+export async function getCommissionAmountForDate(
+  date: Date,
+  saleTotal?: number
+): Promise<number> {
+  const applicable = await prisma.commissionConfig.findFirst({
+    where: {
+      vigenteDesde: { lte: date },
+    },
+    orderBy: [{ vigenteDesde: 'desc' }, { id: 'desc' }],
+  });
+
+  const rateValue = applicable
+    ? roundMoney(Number(applicable.valor))
+    : DEFAULT_COMMISSION_AMOUNT;
+  const rateType = applicable?.tipo ?? 'monto_fijo';
+
+  if (rateType === 'porcentaje' && typeof saleTotal === 'number') {
+    return roundMoney((saleTotal * rateValue) / 100);
+  }
+
+  return rateValue;
 }
 
 export function calculateDaysLeft(dueDate: Date | null): number | null {
@@ -65,9 +178,17 @@ export async function findSaleById(id: number): Promise<SaleWithRelations | null
   });
 }
 
-export async function findSales(
-  filters: { userId?: number; type?: string; status?: string; customerId?: number; isShipping?: boolean } = {}
-): Promise<SaleWithRelations[]> {
+export async function findSales(filters: SaleSearchFilters = {}): Promise<SaleWithRelations[]> {
+  const createdAtFilter =
+    filters.from || filters.to
+      ? {
+          createdAt: {
+            ...(filters.from ? { gte: filters.from } : {}),
+            ...(filters.to ? { lte: filters.to } : {}),
+          },
+        }
+      : {};
+
   return prisma.sale.findMany({
     where: {
       ...(filters.userId !== undefined ? { userId: filters.userId } : {}),
@@ -75,9 +196,47 @@ export async function findSales(
       ...(filters.status !== undefined ? { status: filters.status } : {}),
       ...(filters.customerId !== undefined ? { customerId: filters.customerId } : {}),
       ...(filters.isShipping !== undefined ? { isShipping: filters.isShipping } : {}),
+      ...createdAtFilter,
     },
     include: SALE_INCLUDE,
     orderBy: { createdAt: 'desc' },
+  });
+}
+
+export async function findCommissionableSales(
+  filters: { userId?: number; from?: Date; to?: Date } = {}
+): Promise<SaleWithRelations[]> {
+  const createdAtFilter =
+    filters.from || filters.to
+      ? {
+          createdAt: {
+            ...(filters.from ? { gte: filters.from } : {}),
+            ...(filters.to ? { lte: filters.to } : {}),
+          },
+        }
+      : {};
+
+  const candidates = await prisma.sale.findMany({
+    where: {
+      ...(filters.userId !== undefined ? { userId: filters.userId } : {}),
+      status: { in: [SALE_STATUS.PAID, SALE_STATUS.DELIVERED, SALE_STATUS.SHIPPED] },
+      ...createdAtFilter,
+    },
+    include: SALE_INCLUDE,
+    orderBy: { createdAt: 'desc' },
+  });
+
+  return candidates.filter((sale) => {
+    if (
+      sale.type === SALE_TYPES.LAYAWAY &&
+      sale.status !== SALE_STATUS.DELIVERED &&
+      sale.status !== SALE_STATUS.SHIPPED
+    ) {
+      return false;
+    }
+    const total = roundMoney(Number(sale.total));
+    const paid = roundMoney(sale.payments.reduce((acc, p) => acc + Number(p.amount), 0));
+    return paid >= total - 0.001;
   });
 }
 
@@ -306,7 +465,11 @@ export async function addPaymentRecord(
       throw httpError(409, 'El apartado está vencido y ya no acepta abonos');
     }
 
-    if (sale.status === SALE_STATUS.DELIVERED || sale.status === SALE_STATUS.PAID) {
+    if (
+      sale.status === SALE_STATUS.DELIVERED ||
+      sale.status === SALE_STATUS.PAID ||
+      sale.status === SALE_STATUS.SHIPPED
+    ) {
       throw httpError(409, 'Esta operación ya está liquidada');
     }
 
@@ -378,6 +541,10 @@ export async function deliverLayawayRecord(
 
     if (sale.status === SALE_STATUS.DELIVERED) {
       throw httpError(409, 'El apartado ya fue entregado');
+    }
+
+    if (sale.status === SALE_STATUS.SHIPPED) {
+      throw httpError(409, 'El apartado ya fue enviado por Estafeta');
     }
 
     if (sale.status !== SALE_STATUS.PAID) {

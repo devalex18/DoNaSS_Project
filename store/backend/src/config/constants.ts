@@ -77,3 +77,10 @@ export const EXCHANGE_WINDOW_DAYS = Object.freeze({
 });
 
 export const STORE_TICKET_POLICY = 'No se aceptan devoluciones ni reembolsos. Sólo cambios con etiquetas, en buen estado y presentando este ticket. Los apartados no liquidados vencen a los 30 días con pérdida del anticipo.';
+
+const rawDefaultCommission = Number(process.env.DEFAULT_COMMISSION_AMOUNT ?? 0);
+
+export const DEFAULT_COMMISSION_AMOUNT =
+  Number.isFinite(rawDefaultCommission) && rawDefaultCommission >= 0
+    ? Math.round(rawDefaultCommission * 100) / 100
+    : 0;
