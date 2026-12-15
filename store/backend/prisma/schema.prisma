@@ -91,14 +91,6 @@ model Customer {
   phone              String  @unique @db.VarChar(10)
   socialMediaProfile String? @map("social_media_profile") @db.VarChar(100)
   sales              Sale[]
-  shippingFullName     String? @map("shipping_full_name") @db.VarChar(100)
-  shippingStreet       String? @map("shipping_street") @db.VarChar(120)
-  shippingNumber       String? @map("shipping_number") @db.VarChar(30)
-  shippingNeighborhood String? @map("shipping_neighborhood") @db.VarChar(100)
-  shippingCity         String? @map("shipping_city") @db.VarChar(80)
-  shippingState        String? @map("shipping_state") @db.VarChar(80)
-  shippingZipCode      String? @map("shipping_zip_code") @db.VarChar(5)
-  shippingPhone        String? @map("shipping_phone") @db.VarChar(10)
   @@map("customers")
 }
 
@@ -139,16 +131,6 @@ model Sale {
   type       String    @db.VarChar(20) // "venta" | "apartado"
   status     String    @db.VarChar(20) // "pagada" | "apartado" | "entregada" | "vencida"
   isShipping Boolean   @default(false) @map("is_shipping")
-  shippingFullName     String?   @map("shipping_full_name") @db.VarChar(100)
-  shippingStreet       String?   @map("shipping_street") @db.VarChar(120)
-  shippingNumber       String?   @map("shipping_number") @db.VarChar(30)
-  shippingNeighborhood String?   @map("shipping_neighborhood") @db.VarChar(100)
-  shippingCity         String?   @map("shipping_city") @db.VarChar(80)
-  shippingState        String?   @map("shipping_state") @db.VarChar(80)
-  shippingZipCode      String?   @map("shipping_zip_code") @db.VarChar(5)
-  shippingPhone        String?   @map("shipping_phone") @db.VarChar(10)
-  trackingNumber       String?   @map("tracking_number") @db.VarChar(22)
-  shippedAt            DateTime? @map("shipped_at")
   total      Decimal   @db.Decimal(10, 2)
   createdAt  DateTime  @default(now()) @map("created_at")
   dueDate    DateTime? @map("due_date") @db.Date
