@@ -1,7 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Plus, RotateCcw, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Checkbox,
+  Input,
+  Select,
+} from '../../components/atoms';
+import { ActionPanel, Card, FormField, Pagination } from '../../components/molecules';
+import { DataTable, PageHeader, type DataTableColumn } from '../../components/organisms';
+import { PageTemplate } from '../../components/templates';
 import { extractApiError } from '../../conf/axios';
-import { Alert } from '../../components/atoms/Alert';
+import { formatCurrency } from '../../utils/formatters';
 import { deactivateProduct, getFullCatalog, reactivateProduct } from '../services/products.service';
 import {
   DEACTIVATION_REASON_LABELS,
@@ -15,13 +28,6 @@ import {
 } from '../types/Product';
 
 const PAGE_LIMIT = 15;
-
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency: 'MXN',
-  }).format(amount);
-}
 
 export function FullCatalogScreen() {
   const [q, setQ] = useState('');
@@ -116,7 +122,8 @@ export function FullCatalogScreen() {
     });
   };
 
-  const handleSort = (field: CatalogSortField) => {
+  const handleSort = (rawField: string) => {
+    const field = rawField as CatalogSortField;
     const nextOrder: SortOrder = sortBy === field && sortOrder === 'asc' ? 'desc' : 'asc';
     setSortBy(field);
     setSortOrder(nextOrder);
@@ -210,315 +217,281 @@ export function FullCatalogScreen() {
     }
   };
 
-  const renderSortLabel = (label: string, field: CatalogSortField) => {
-    const active = sortBy === field;
-    return (
-      <button
-        type="button"
-        onClick={() => handleSort(field)}
-        className="inline-flex cursor-pointer items-center gap-1 font-semibold text-ink uppercase hover:underline"
-      >
-        <span>{label}</span>
-        {active && <span className="text-[10px] text-stone-500">({sortOrder})</span>}
-      </button>
-    );
-  };
+  const columns: Array<DataTableColumn<ProductItem>> = [
+    {
+      key: 'sku',
+      header: 'SKU',
+      sortable: true,
+      sortField: 'sku',
+      cellClassName: 'font-mono text-xs text-ink-secondary',
+      render: (product) => product.sku,
+    },
+    {
+      key: 'name',
+      header: 'Producto',
+      sortable: true,
+      sortField: 'name',
+      render: (product) => (
+        <div>
+          <Link
+            to={`/inventario/${product.id}/editar`}
+            className="font-medium text-ink hover:underline"
+          >
+            {product.name}
+          </Link>
+          {product.brand ? <div className="text-xs text-ink-muted">{product.brand}</div> : null}
+        </div>
+      ),
+    },
+    {
+      key: 'department',
+      header: 'Depto',
+      sortable: true,
+      sortField: 'department',
+      cellClassName: 'text-ink-secondary',
+      render: (product) => product.department || '-',
+    },
+    {
+      key: 'variants',
+      header: 'Variantes',
+      cellClassName: 'text-xs text-ink-secondary',
+      render: (product) => (
+        <div>
+          {product.variants.map((v) => (
+            <div key={v.id}>
+              {v.size} / {v.color}: {v.stock}
+            </div>
+          ))}
+        </div>
+      ),
+    },
+    {
+      key: 'price',
+      header: 'Precio',
+      sortable: true,
+      sortField: 'price',
+      cellClassName: 'font-medium text-ink',
+      render: (product) => formatCurrency(product.price),
+    },
+    {
+      key: 'totalStock',
+      header: 'Stock',
+      sortable: true,
+      sortField: 'totalStock',
+      render: (product) => (
+        <Badge variant={product.totalStock > 0 ? 'success' : 'danger'}>
+          {product.totalStock}
+        </Badge>
+      ),
+    },
+    {
+      key: 'supplier',
+      header: 'Proveedor',
+      sortable: true,
+      sortField: 'supplier',
+      cellClassName: 'text-ink-secondary',
+      render: (product) => product.supplier?.name || 'Sin proveedor',
+    },
+    {
+      key: 'isActive',
+      header: 'Estado',
+      sortable: true,
+      sortField: 'isActive',
+      render: (product) => (
+        <div>
+          <Badge variant={product.isActive ? 'success' : 'neutral'}>
+            {product.isActive ? 'Activo' : 'Inactivo'}
+          </Badge>
+          {!product.isActive && product.deactivationReason && (
+            <div className="mt-1 text-xs text-ink-muted">
+              {DEACTIVATION_REASON_LABELS[product.deactivationReason as DeactivationReason] ??
+                product.deactivationReason}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'action',
+      header: 'Acción',
+      align: 'right',
+      render: (product) => (
+        <div className="flex justify-end gap-1.5">
+          <ButtonLink to={`/inventario/${product.id}/editar`} variant="outline" size="sm">
+            Editar
+          </ButtonLink>
+          {product.isActive ? (
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={actionLoadingId === product.id}
+              onClick={() => openDeactivatePanel(product)}
+            >
+              Dar de baja
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="success"
+              size="sm"
+              loading={actionLoadingId === product.id}
+              onClick={() => void handleReactivate(product)}
+            >
+              {actionLoadingId === product.id ? 'Reactivando...' : 'Reactivar'}
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-4 py-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-ink">Inventario completo</h1>
-          <p className="mt-1 text-sm text-stone-600">
-            Consulta todo el catálogo, existencias, proveedores y accede directo a editar.
-          </p>
-        </div>
+    <PageTemplate>
+      <PageHeader
+        title="Inventario completo"
+        subtitle="Consulta todo el catálogo, existencias, proveedores y accede directo a editar."
+        action={
+          <ButtonLink
+            to="/producto-nuevo"
+            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+          >
+            Nuevo producto
+          </ButtonLink>
+        }
+      />
 
-        <Link
-          to="/producto-nuevo"
-          className="rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-ink no-underline transition-colors hover:bg-brand-hover"
-        >
-          + Nuevo producto
-        </Link>
-      </div>
+      <Card padding="md">
+        <form onSubmit={handleSearch} noValidate>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField id="inv-q" label="Nombre o SKU">
+              <Input
+                id="inv-q"
+                type="text"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Buscar producto o SKU..."
+                maxLength={100}
+              />
+            </FormField>
 
-      <form
-        onSubmit={handleSearch}
-        noValidate
-        className="rounded-xl border border-stone-200 bg-white p-4 shadow-xs"
-      >
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <div>
-            <label htmlFor="inv-q" className="mb-1 block text-sm font-medium text-ink">
-              Nombre o SKU
-            </label>
-            <input
-              id="inv-q"
-              type="text"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar producto o SKU..."
-              maxLength={100}
-              className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-            />
-          </div>
+            <FormField id="inv-dept" label="Departamento">
+              <Select
+                id="inv-dept"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+              >
+                <option value="">Todos</option>
+                {DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
 
-          <div>
-            <label htmlFor="inv-dept" className="mb-1 block text-sm font-medium text-ink">
-              Departamento
-            </label>
-            <select
-              id="inv-dept"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              className="w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-            >
-              <option value="">Todos</option>
-              {DEPARTMENTS.map((dept) => (
-                <option key={dept} value={dept}>
-                  {dept}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-end pb-1">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
+            <div className="flex items-end pb-2">
+              <Checkbox
                 checked={includeInactive}
                 onChange={(e) => handleToggleInactive(e.target.checked)}
-                className="h-4 w-4 accent-[#E3B04B]"
+                label="Mostrar productos inactivos"
               />
-              <span>Mostrar productos inactivos</span>
-            </label>
+            </div>
           </div>
-        </div>
 
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full cursor-pointer rounded-lg bg-brand px-5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover disabled:opacity-60 sm:w-auto"
-          >
-            {loading ? 'Buscando...' : 'Buscar'}
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            disabled={loading}
-            className="w-full cursor-pointer rounded-lg border border-brand bg-white px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-amber-50 sm:w-auto"
-          >
-            Limpiar
-          </button>
-        </div>
-      </form>
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <Button
+              type="submit"
+              loading={loading}
+              leftIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+              className="w-full sm:w-auto"
+            >
+              {loading ? 'Buscando...' : 'Buscar'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleReset}
+              disabled={loading}
+              leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              className="w-full sm:w-auto"
+            >
+              Limpiar
+            </Button>
+          </div>
+        </form>
+      </Card>
 
       {error && <Alert variant="error" message={error} />}
       {successMessage && <Alert variant="success" message={successMessage} />}
 
       {deactivatingProduct && (
-        <form
-          onSubmit={handleConfirmDeactivate}
-          noValidate
-          className="rounded-xl border border-red-200 bg-red-50/40 p-4 shadow-xs"
+        <ActionPanel
+          variant="danger"
+          title={`Dar de baja prenda: ${deactivatingProduct.name} (${deactivatingProduct.sku})`}
+          subtitle="La prenda dejará de aparecer en búsquedas y ventas nuevas, pero su historial de ventas y tickets anteriores se mantendrá intacto."
+          onClose={() => setDeactivatingProduct(null)}
+          closeLabel="Cancelar"
         >
-          <div className="space-y-3">
-            <div>
-              <h2 className="text-base font-semibold text-ink">
-                Dar de baja prenda: {deactivatingProduct.name} ({deactivatingProduct.sku})
-              </h2>
-              <p className="mt-1 text-xs text-stone-600">
-                La prenda dejará de aparecer en búsquedas y ventas nuevas, pero su historial de
-                ventas y tickets anteriores se mantendrá intacto.
-              </p>
-            </div>
-
+          <form onSubmit={handleConfirmDeactivate} noValidate className="space-y-3">
             <div className="max-w-sm">
-              <label
-                htmlFor="deactivate-reason"
-                className="mb-1 block text-sm font-medium text-ink"
-              >
-                Motivo de baja *
-              </label>
-              <select
-                id="deactivate-reason"
-                value={selectedReason}
-                onChange={(e) => setSelectedReason(e.target.value as DeactivationReason)}
-                className="w-full rounded-lg border border-red-300 bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-red-200 focus:outline-none"
-              >
-                {Object.entries(DEACTIVATION_REASON_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+              <FormField id="deactivate-reason" label="Motivo de baja" required>
+                <Select
+                  id="deactivate-reason"
+                  value={selectedReason}
+                  onChange={(e) => setSelectedReason(e.target.value as DeactivationReason)}
+                >
+                  {Object.entries(DEACTIVATION_REASON_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <button
+              <Button
                 type="submit"
-                disabled={actionLoadingId === deactivatingProduct.id}
-                className="cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                variant="danger"
+                loading={actionLoadingId === deactivatingProduct.id}
               >
                 {actionLoadingId === deactivatingProduct.id ? 'Procesando...' : 'Confirmar baja'}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
                 disabled={actionLoadingId === deactivatingProduct.id}
                 onClick={() => setDeactivatingProduct(null)}
-                className="cursor-pointer rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-stone-50 disabled:opacity-60"
               >
                 Cancelar
-              </button>
+              </Button>
             </div>
-          </div>
-        </form>
+          </form>
+        </ActionPanel>
       )}
 
-      <div className="rounded-xl border border-stone-200 bg-white shadow-xs">
-        {loading ? (
-          <div className="p-6 text-center text-sm text-stone-600">Cargando inventario...</div>
-        ) : items.length === 0 ? (
-          <div className="p-6 text-center text-sm text-stone-600">
-            No se encontraron productos con los filtros actuales.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-stone-200 bg-stone-50 text-xs">
-                  <th className="px-4 py-3">{renderSortLabel('SKU', 'sku')}</th>
-                  <th className="px-4 py-3">{renderSortLabel('Producto', 'name')}</th>
-                  <th className="px-4 py-3">{renderSortLabel('Depto', 'department')}</th>
-                  <th className="px-4 py-3 font-semibold text-ink uppercase">Variantes</th>
-                  <th className="px-4 py-3">{renderSortLabel('Precio', 'price')}</th>
-                  <th className="px-4 py-3">{renderSortLabel('Stock', 'totalStock')}</th>
-                  <th className="px-4 py-3">{renderSortLabel('Proveedor', 'supplier')}</th>
-                  <th className="px-4 py-3">{renderSortLabel('Estado', 'isActive')}</th>
-                  <th className="px-4 py-3 text-right font-semibold text-ink uppercase">Acción</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-200">
-                {items.map((product) => (
-                  <tr key={product.id} className="hover:bg-amber-50/30">
-                    <td className="px-4 py-3 font-mono text-xs text-stone-600">{product.sku}</td>
-                    <td className="px-4 py-3">
-                      <Link
-                        to={`/inventario/${product.id}/editar`}
-                        className="font-medium text-ink hover:underline"
-                      >
-                        {product.name}
-                      </Link>
-                      {product.brand ? (
-                        <div className="text-xs text-stone-500">{product.brand}</div>
-                      ) : null}
-                    </td>
-                    <td className="px-4 py-3 text-stone-700">{product.department || '-'}</td>
-                    <td className="px-4 py-3 text-xs text-stone-700">
-                      {product.variants.map((v) => (
-                        <div key={v.id}>
-                          {v.size} / {v.color}: {v.stock}
-                        </div>
-                      ))}
-                    </td>
-                    <td className="px-4 py-3 font-medium text-ink">
-                      {formatCurrency(product.price)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          product.totalStock > 0
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-red-100 text-red-800'
-                        }`}
-                      >
-                        {product.totalStock}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-stone-700">
-                      {product.supplier?.name || 'Sin proveedor'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          product.isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-stone-200 text-stone-700'
-                        }`}
-                      >
-                        {product.isActive ? 'Activo' : 'Inactivo'}
-                      </span>
-                      {!product.isActive && product.deactivationReason && (
-                        <div className="mt-1 text-[11px] text-stone-500">
-                          {DEACTIVATION_REASON_LABELS[
-                            product.deactivationReason as DeactivationReason
-                          ] ?? product.deactivationReason}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex justify-end gap-1.5">
-                        <Link
-                          to={`/inventario/${product.id}/editar`}
-                          className="inline-block rounded-lg border border-brand bg-white px-2.5 py-1 text-xs font-medium text-ink no-underline hover:bg-amber-50"
-                        >
-                          Editar
-                        </Link>
-                        {product.isActive ? (
-                          <button
-                            type="button"
-                            disabled={actionLoadingId === product.id}
-                            onClick={() => openDeactivatePanel(product)}
-                            className="cursor-pointer rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            Dar de baja
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={actionLoadingId === product.id}
-                            onClick={() => handleReactivate(product)}
-                            className="cursor-pointer rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {actionLoadingId === product.id ? 'Reactivando...' : 'Reactivar'}
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {pagination.totalPages > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 px-4 py-3 text-xs text-stone-600">
-            <span>
-              Página {pagination.page} de {pagination.totalPages} ({pagination.total} productos)
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={loading || pagination.page <= 1}
-                onClick={() => handlePageChange(pagination.page - 1)}
-                className="cursor-pointer rounded-lg border border-brand bg-white px-3 py-1.5 font-medium text-ink hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Anterior
-              </button>
-              <button
-                type="button"
-                disabled={loading || pagination.page >= pagination.totalPages}
-                onClick={() => handlePageChange(pagination.page + 1)}
-                className="cursor-pointer rounded-lg border border-brand bg-white px-3 py-1.5 font-medium text-ink hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Siguiente
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+      <DataTable
+        columns={columns}
+        data={items}
+        keyExtractor={(product) => product.id}
+        loading={loading}
+        loadingMessage="Cargando inventario..."
+        emptyMessage="No se encontraron productos con los filtros actuales."
+        sortBy={sortBy}
+        sortOrder={sortOrder}
+        onSort={handleSort}
+        footer={
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            itemLabel="productos"
+            loading={loading}
+            onPageChange={handlePageChange}
+          />
+        }
+      />
+    </PageTemplate>
   );
 }
