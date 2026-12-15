@@ -1,5 +1,13 @@
 import prisma from '../config/db';
-import { SaleSearchFilters } from './sale.model';
+
+export interface ReportSaleFilters {
+  userId?: number;
+  customerId?: number;
+  type?: string;
+  status?: string;
+  from?: Date;
+  to?: Date;
+}
 
 interface PrismaSaleDelegate {
   findMany(args: Record<string, unknown>): Promise<Array<Record<string, any>>>;
@@ -24,7 +32,7 @@ const REPORT_SALE_INCLUDE = {
   },
 };
 
-export async function findSalesForReport(filters: SaleSearchFilters = {}) {
+export async function findSalesForReport(filters: ReportSaleFilters = {}) {
   const createdAtFilter =
     filters.from || filters.to
       ? {

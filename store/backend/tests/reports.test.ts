@@ -91,6 +91,8 @@ describe('Reportes de Ventas (/api/reports/sales)', () => {
 
     const res = await request(app).get('/api/reports/sales').set('Cookie', empCookie);
     expect(res.status).toBe(403);
+    expect(typeof res.body.message).toBe('string');
+    expect(res.body.message.length).toBeGreaterThan(0);
   });
 
   it('rechaza con 422 si employeeId o customerId no son enteros positivos', async () => {
@@ -103,6 +105,7 @@ describe('Reportes de Ventas (/api/reports/sales)', () => {
       .set('Cookie', adminCookie);
 
     expect(res.status).toBe(422);
+    expect(res.body.message).toBe('employeeId debe ser un entero positivo');
   });
 
   it('rechaza con 422 si type, status o el rango de fechas from/to son inválidos', async () => {
@@ -114,6 +117,7 @@ describe('Reportes de Ventas (/api/reports/sales)', () => {
       .query({ type: 'invalido' })
       .set('Cookie', adminCookie);
     expect(invalidType.status).toBe(422);
+    expect(typeof invalidType.body.message).toBe('string');
 
     vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
     const invalidRange = await request(app)
@@ -121,6 +125,7 @@ describe('Reportes de Ventas (/api/reports/sales)', () => {
       .query({ from: '2026-12-31', to: '2026-12-01' })
       .set('Cookie', adminCookie);
     expect(invalidRange.status).toBe(422);
+    expect(invalidRange.body.message).toBe('from no puede ser mayor que to');
   });
 
   it('calcula summary, topProducts y sales aplicando filtros para administrador (200)', async () => {
@@ -211,6 +216,31 @@ describe('Reportes de Ventas (/api/reports/sales)', () => {
           createdAt: {
             gte: new Date(fromIso),
             lte: new Date(toIso),
+          },
+        }),
+      })
+    );
+  });
+
+  it('expande fechas YYYY-MM-DD al inicio y fin del día en from/to', async () => {
+    const adminCookie = await getSessionCookie(mockAdminUser);
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(mockAdminUser as any);
+
+    const findManyMock = vi.fn().mockResolvedValueOnce([]);
+    (prisma as any).sale.findMany = findManyMock;
+
+    const res = await request(app)
+      .get('/api/reports/sales')
+      .query({ from: '2026-12-10', to: '2026-12-10' })
+      .set('Cookie', adminCookie);
+
+    expect(res.status).toBe(200);
+    expect(findManyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          createdAt: {
+            gte: new Date('2026-12-10T00:00:00.000Z'),
+            lte: new Date('2026-12-10T23:59:59.999Z'),
           },
         }),
       })

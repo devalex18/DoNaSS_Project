@@ -11,6 +11,13 @@ import { SessionUser } from '../types/express';
 export type SalesReportQuery = SalesReportFiltersInput;
 export type SalesReportResponse = SalesReportPayload;
 
+function parseBoundaryDate(value: string, bound: 'start' | 'end'): Date {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(`${value}T${bound === 'start' ? '00:00:00.000' : '23:59:59.999'}Z`);
+  }
+  return new Date(value);
+}
+
 export async function getSalesReport(
   user: SessionUser,
   query: SalesReportQuery = {}
@@ -24,8 +31,8 @@ export async function getSalesReport(
     customerId: query.customerId,
     type: query.type,
     status: query.status,
-    from: query.from ? new Date(query.from) : undefined,
-    to: query.to ? new Date(query.to) : undefined,
+    from: query.from ? parseBoundaryDate(query.from, 'start') : undefined,
+    to: query.to ? parseBoundaryDate(query.to, 'end') : undefined,
   });
 
   return serializeSalesReport(sales, query);
