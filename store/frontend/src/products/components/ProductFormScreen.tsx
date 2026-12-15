@@ -1,7 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Alert,
+  Badge,
+  Button,
+  Divider,
+  Input,
+  Select,
+  Spinner,
+} from '../../components/atoms';
+import { Card, FormField } from '../../components/molecules';
+import { PageHeader } from '../../components/organisms';
+import { PageTemplate } from '../../components/templates';
 import { extractApiError } from '../../conf/axios';
-import { Alert } from '../../components/atoms/Alert';
 import { createProduct, getProductById, updateProduct } from '../services/products.service';
 import { DEPARTMENTS } from '../types/Product';
 
@@ -150,86 +162,67 @@ export function ProductFormScreen() {
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none';
-
   if (isEditMode && (!productId || !Number.isInteger(productId) || productId <= 0)) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
+      <PageTemplate maxWidth="md">
         <Alert variant="error" message="ID de producto inválido" />
-        <button
-          type="button"
-          onClick={() => navigate('/inventario')}
-          className="cursor-pointer rounded-lg border border-brand bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-amber-50"
-        >
+        <Button type="button" variant="outline" onClick={() => navigate('/inventario')}>
           Volver al inventario
-        </button>
-      </div>
+        </Button>
+      </PageTemplate>
     );
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-4 py-6">
-      <div>
-        <h1 className="text-2xl font-bold text-ink">
-          {isEditMode ? 'Editar producto' : 'Nuevo producto'}
-        </h1>
-        <p className="mt-1 text-sm text-stone-600">
-          {isEditMode
+    <PageTemplate maxWidth="md">
+      <PageHeader
+        title={isEditMode ? 'Editar producto' : 'Nuevo producto'}
+        subtitle={
+          isEditMode
             ? 'Actualiza los datos del producto, su precio o el inventario de sus variantes.'
-            : 'Registra una prenda nueva con su SKU y combinaciones de talla y color.'}
-        </p>
-      </div>
+            : 'Registra una prenda nueva con su SKU y combinaciones de talla y color.'
+        }
+      />
 
-      <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+      <Card padding="lg">
         {loadingProduct ? (
-          <div className="py-8 text-center text-sm text-stone-600">Cargando producto...</div>
+          <div className="flex justify-center py-8">
+            <Spinner size="md" label="Cargando producto..." />
+          </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {error && <Alert variant="error" message={error} />}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="prod-sku" className="mb-1 block text-sm font-medium text-ink">
-                  SKU *
-                </label>
-                <input
+              <FormField id="prod-sku" label="SKU" required>
+                <Input
                   id="prod-sku"
                   type="text"
                   value={sku}
                   onChange={(e) => setSku(e.target.value)}
                   placeholder="Ej. DN-JNS-001"
                   maxLength={50}
-                  className={inputClass}
                 />
-              </div>
+              </FormField>
 
-              <div>
-                <label htmlFor="prod-name" className="mb-1 block text-sm font-medium text-ink">
-                  Nombre de la prenda *
-                </label>
-                <input
+              <FormField id="prod-name" label="Nombre de la prenda" required>
+                <Input
                   id="prod-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ej. Chamarra Mezclilla"
                   maxLength={100}
-                  className={inputClass}
                 />
-              </div>
+              </FormField>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <label htmlFor="prod-dept" className="mb-1 block text-sm font-medium text-ink">
-                  Departamento
-                </label>
-                <select
+              <FormField id="prod-dept" label="Departamento">
+                <Select
                   id="prod-dept"
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
-                  className={inputClass}
                 >
                   <option value="">Sin departamento</option>
                   {DEPARTMENTS.map((dept) => (
@@ -237,46 +230,35 @@ export function ProductFormScreen() {
                       {dept}
                     </option>
                   ))}
-                </select>
-              </div>
+                </Select>
+              </FormField>
 
-              <div>
-                <label htmlFor="prod-brand" className="mb-1 block text-sm font-medium text-ink">
-                  Marca
-                </label>
-                <input
+              <FormField id="prod-brand" label="Marca">
+                <Input
                   id="prod-brand"
                   type="text"
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
                   placeholder="Opcional"
                   maxLength={50}
-                  className={inputClass}
                 />
-              </div>
+              </FormField>
 
-              <div>
-                <label htmlFor="prod-cat" className="mb-1 block text-sm font-medium text-ink">
-                  Categoría
-                </label>
-                <input
+              <FormField id="prod-cat" label="Categoría">
+                <Input
                   id="prod-cat"
                   type="text"
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   placeholder="Ej. Pantalones"
                   maxLength={50}
-                  className={inputClass}
                 />
-              </div>
+              </FormField>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="prod-price" className="mb-1 block text-sm font-medium text-ink">
-                  Precio (MXN) *
-                </label>
-                <input
+              <FormField id="prod-price" label="Precio (MXN)" required>
+                <Input
                   id="prod-price"
                   type="number"
                   step="0.01"
@@ -284,127 +266,120 @@ export function ProductFormScreen() {
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                   placeholder="450.00"
-                  className={inputClass}
                 />
-              </div>
+              </FormField>
 
-              <div>
-                <label htmlFor="prod-min" className="mb-1 block text-sm font-medium text-ink">
-                  Stock mínimo *
-                </label>
-                <input
+              <FormField id="prod-min" label="Stock mínimo" required>
+                <Input
                   id="prod-min"
                   type="number"
                   min="0"
                   step="1"
                   value={minStock}
                   onChange={(e) => setMinStock(e.target.value)}
-                  className={inputClass}
                 />
-              </div>
+              </FormField>
             </div>
 
-            <hr className="border-stone-200" />
+            <Divider />
 
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-ink">Variantes (Talla y Color)</h2>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={handleAddVariant}
-                  className="cursor-pointer rounded-lg border border-brand bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:bg-amber-50"
+                  leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
                 >
-                  + Agregar variante
-                </button>
+                  Agregar variante
+                </Button>
               </div>
 
               {variants.map((variant, index) => {
                 const canRemove = variants.length > 1 && variant.id === undefined;
                 return (
-                  <div
+                  <Card
                     key={variant.id ?? `new-${index}`}
-                    className="grid grid-cols-1 gap-3 rounded-lg border border-stone-200 bg-stone-50 p-3 sm:grid-cols-4 sm:items-end"
+                    variant="subtle"
+                    padding="sm"
+                    className="grid grid-cols-1 gap-3 sm:grid-cols-4 sm:items-end"
                   >
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-ink">Talla *</label>
-                      <input
+                    <FormField label="Talla" required>
+                      <Input
                         type="text"
                         value={variant.size}
                         onChange={(e) => handleVariantChange(index, 'size', e.target.value)}
                         placeholder="Ej. M, 32"
                         maxLength={30}
-                        className={inputClass}
                       />
-                    </div>
+                    </FormField>
 
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-ink">Color *</label>
-                      <input
+                    <FormField label="Color" required>
+                      <Input
                         type="text"
                         value={variant.color}
                         onChange={(e) => handleVariantChange(index, 'color', e.target.value)}
                         placeholder="Ej. Azul"
                         maxLength={30}
-                        className={inputClass}
                       />
-                    </div>
+                    </FormField>
 
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-ink">Stock *</label>
-                      <input
+                    <FormField label="Stock" required>
+                      <Input
                         type="number"
                         min="0"
                         step="1"
                         value={variant.stock}
                         onChange={(e) => handleVariantChange(index, 'stock', e.target.value)}
-                        className={inputClass}
                       />
-                    </div>
+                    </FormField>
 
-                    <div>
+                    <div className="flex justify-center sm:justify-end">
                       {canRemove ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="danger"
+                          size="sm"
+                          fullWidth
                           onClick={() => handleRemoveVariant(index)}
-                          className="w-full cursor-pointer rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-800 hover:bg-red-100"
+                          leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
                         >
                           Quitar
-                        </button>
+                        </Button>
                       ) : (
-                        <span className="block py-2 text-center text-xs text-stone-500">
+                        <Badge variant={variant.id !== undefined ? 'info' : 'brand'} className="my-2">
                           {variant.id !== undefined ? 'Registrada' : 'Principal'}
-                        </span>
+                        </Badge>
                       )}
                     </div>
-                  </div>
+                  </Card>
                 );
               })}
             </div>
 
             <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full cursor-pointer rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover disabled:opacity-60 sm:w-auto"
-              >
+              <Button type="submit" loading={submitting} className="w-full sm:w-auto">
                 {submitting
                   ? 'Guardando...'
                   : isEditMode
                     ? 'Guardar cambios'
                     : 'Registrar producto'}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => navigate('/inventario')}
                 disabled={submitting}
-                className="w-full cursor-pointer rounded-lg border border-brand bg-white px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-amber-50 sm:w-auto"
+                className="w-full sm:w-auto"
               >
                 Cancelar
-              </button>
+              </Button>
             </div>
           </form>
         )}
-      </div>
-    </div>
+      </Card>
+    </PageTemplate>
   );
 }
