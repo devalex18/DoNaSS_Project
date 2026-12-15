@@ -1,18 +1,54 @@
 @import "tailwindcss";
 
 @theme {
+  --font-brand: "Julius Sans One", sans-serif;
   --font-julius: "Julius Sans One", sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* DON NACHO */
   --color-brand: #E3B04B;
   --color-brand-hover: #D49F3A;
-  --color-surface: #F8F8F8;
+  --color-brand-active: #C28E2A;
+  --color-brand-soft: #FDF6E7;
+  --color-brand-border: #E8C77B;
+
+  /* surfaces and borders */
+  --color-surface: #F7F6F3;
+  --color-surface-card: #FFFFFF;
+  --color-surface-subtle: #F2F0EC;
+  --color-border: #E5E2DC;
+  --color-border-strong: #D1CCC2;
+
+  /* Text */
   --color-ink: #222222;
+  --color-ink-secondary: #57534E;
+  --color-ink-muted: #78716C;
+
+  /* Semantic states */
+  --color-success: #047857;
+  --color-success-soft: #ECFDF5;
+  --color-success-border: #A7F3D0;
+
+  --color-warning: #B45309;
+  --color-warning-soft: #FFFBEB;
+  --color-warning-border: #FDE68A;
+
+  --color-danger: #B91C1C;
+  --color-danger-soft: #FEF2F2;
+  --color-danger-border: #FECACA;
+
+  --color-info: #334155;
+  --color-info-soft: #F1F5F9;
+  --color-info-border: #CBD5E1;
 }
 
 @layer base {
   body {
-    background-color: #F8F8F8;
-    color: #222222;
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
     margin: 0;
+    -webkit-font-smoothing: antialiased;
   }
 }
