@@ -1,11 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Plus, Printer, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import {
+  Alert,
+  Button,
+  Input,
+  Radio,
+  Select,
+  Spinner,
+} from '../../components/atoms';
+import { Card, FormField } from '../../components/molecules';
+import { DataTable, PageHeader, type DataTableColumn } from '../../components/organisms';
+import { PageTemplate } from '../../components/templates';
 import { extractApiError } from '../../conf/axios';
-import { Alert } from '../../components/atoms/Alert';
 import { listCustomers } from '../../customers/services/customers.service';
 import type { Customer } from '../../customers/types/Customer';
 import { searchProducts } from '../../products/services/products.service';
 import type { ProductItem } from '../../products/types/Product';
+import { formatCurrency } from '../../utils/formatters';
 import { createSale } from '../services/sales.service';
 import type { PaymentMethod, SaleType } from '../types/Sale';
 
@@ -27,13 +39,6 @@ interface CartRow {
   availableStock: number;
 }
 
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency: 'MXN',
-  }).format(amount);
-}
-
 export function NewSaleScreen() {
   const navigate = useNavigate();
 
@@ -46,7 +51,6 @@ export function NewSaleScreen() {
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [cart, setCart] = useState<CartRow[]>([]);
 
-  const [isShipping, setIsShipping] = useState(false);
   const [operationType, setOperationType] = useState<SaleType>('venta');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('efectivo');
   const [amountInput, setAmountInput] = useState('');
@@ -110,10 +114,13 @@ export function NewSaleScreen() {
     );
   });
 
-  const total = Math.round(cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0) * 100) / 100;
-  const displayedAmount = operationType === 'venta' && !amountEdited ? (total > 0 ? total.toFixed(2) : '') : amountInput;
+  const total =
+    Math.round(cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0) * 100) / 100;
+  const displayedAmount =
+    operationType === 'venta' && !amountEdited ? (total > 0 ? total.toFixed(2) : '') : amountInput;
   const parsedAmount = displayedAmount.trim() === '' ? 0 : Number(displayedAmount);
   const remainingBalance = Math.max(0, Math.round((total - parsedAmount) * 100) / 100);
+
   const handleAddItem = () => {
     setError('');
     const variantId = Number(selectedVariantId);
@@ -215,7 +222,7 @@ export function NewSaleScreen() {
       const created = await createSale({
         customerId,
         type: operationType,
-        isShipping,
+        isShipping: false,
         items: cart.map((row) => ({
           variantId: row.variantId,
           quantity: row.quantity,
@@ -235,46 +242,91 @@ export function NewSaleScreen() {
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none';
+  const cartColumns: Array<DataTableColumn<CartRow>> = [
+    {
+      key: 'label',
+      header: 'Prenda',
+      cellClassName: 'font-medium text-ink',
+      render: (row) => row.label,
+    },
+    {
+      key: 'unitPrice',
+      header: 'MXN',
+      cellClassName: 'text-ink-secondary',
+      render: (row) => formatCurrency(row.unitPrice),
+    },
+    {
+      key: 'quantity',
+      header: 'Cantidad',
+      render: (row) => (
+        <Input
+          type="number"
+          inputSize="sm"
+          min={1}
+          max={row.availableStock}
+          value={row.quantity}
+          onChange={(e) => handleQuantityChange(row.variantId, e.target.value)}
+          className="w-16 text-center"
+        />
+      ),
+    },
+    {
+      key: 'subtotal',
+      header: 'Subtotal',
+      cellClassName: 'font-medium text-ink',
+      render: (row) => formatCurrency(row.unitPrice * row.quantity),
+    },
+    {
+      key: 'action',
+      header: '',
+      align: 'right',
+      render: (row) => (
+        <Button
+          type="button"
+          variant="danger"
+          size="sm"
+          onClick={() => handleRemoveItem(row.variantId)}
+          leftIcon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+        >
+          Quitar
+        </Button>
+      ),
+    },
+  ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-      <h1 className="text-2xl font-bold text-ink">Nueva venta o apartado</h1>
+    <PageTemplate maxWidth="md">
+      <PageHeader
+        title="Nueva venta o apartado"
+        subtitle="Selecciona al cliente, agrega las prendas y registra el pago inicial o total."
+      />
 
       {loadingInitial ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-600">
-          Cargando clientes y prendas...
-        </div>
+        <Card padding="lg" className="flex justify-center">
+          <Spinner size="md" label="Cargando clientes y prendas..." />
+        </Card>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {error && <Alert variant="error" message={error} />}
 
-          {/* Cliente */}
-          <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-base font-semibold text-ink">Cliente</h2>
-            <div>
-              <label htmlFor="sale-cust-search" className="mb-1 block text-xs font-medium text-ink">
-                Buscar cliente
-              </label>
-              <input
+          <Card padding="md" className="space-y-3">
+            <h2 className="text-base font-semibold text-ink">1. Cliente</h2>
+
+            <FormField id="sale-cust-search" label="Buscar cliente">
+              <Input
                 id="sale-cust-search"
                 type="text"
                 value={customerSearch}
                 onChange={(e) => setCustomerSearch(e.target.value)}
                 placeholder="Filtrar por nombre o teléfono..."
-                className={inputClass}
               />
-            </div>
-            <div>
-              <label htmlFor="sale-cust-select" className="mb-1 block text-xs font-medium text-ink">
-                Seleccionar cliente *
-              </label>
-              <select
+            </FormField>
+
+            <FormField id="sale-cust-select" label="Seleccionar cliente" required>
+              <Select
                 id="sale-cust-select"
                 value={selectedCustomerId}
                 onChange={(e) => setSelectedCustomerId(e.target.value)}
-                className={inputClass}
               >
                 <option value="">Selecciona un cliente...</option>
                 {filteredCustomers.map((c) => (
@@ -282,40 +334,34 @@ export function NewSaleScreen() {
                     {c.name} - {c.phone}
                   </option>
                 ))}
-              </select>
-              <Link to="/clientes" className="mt-2 inline-block text-xs font-medium text-blue-700 hover:underline">
+              </Select>
+              <Link
+                to="/clientes"
+                className="mt-2 inline-block text-xs font-semibold text-brand-active hover:underline"
+              >
                 ¿Cliente nuevo? Regístralo
               </Link>
-            </div>
-          </div>
+            </FormField>
+          </Card>
 
-          {/* Prenda */}
-          <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-base font-semibold text-ink">Prenda</h2>
+          <Card padding="md" className="space-y-3">
+            <h2 className="text-base font-semibold text-ink">2. Prenda</h2>
 
-            <div>
-              <label htmlFor="sale-item-search" className="mb-1 block text-xs font-medium text-ink">
-                Buscar prenda
-              </label>
-              <input
+            <FormField id="sale-item-search" label="Buscar prenda">
+              <Input
                 id="sale-item-search"
                 type="text"
                 value={itemSearch}
                 onChange={(e) => setItemSearch(e.target.value)}
                 placeholder="Nombre, SKU, talla o color"
-                className={inputClass}
               />
-            </div>
+            </FormField>
 
-            <div>
-              <label htmlFor="sale-item-select" className="mb-1 block text-xs font-medium text-ink">
-                Variante disponible
-              </label>
-              <select
+            <FormField id="sale-item-select" label="Variante disponible">
+              <Select
                 id="sale-item-select"
                 value={selectedVariantId}
                 onChange={(e) => setSelectedVariantId(e.target.value)}
-                className={inputClass}
               >
                 <option value="">Selecciona una prenda...</option>
                 {filteredVariants.map((v) => (
@@ -324,111 +370,50 @@ export function NewSaleScreen() {
                     {v.availableStock > 0 ? `Disp: ${v.availableStock}` : 'Agotado'})
                   </option>
                 ))}
-              </select>
-            </div>
+              </Select>
+            </FormField>
 
-            <button
+            <Button
               type="button"
+              fullWidth
               onClick={handleAddItem}
-              className="w-full cursor-pointer rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover"
+              leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
             >
-              + Agregar a la venta
-            </button>
+              Agregar a la venta
+            </Button>
 
             {cart.length > 0 && (
-              <div className="overflow-x-auto pt-2">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-stone-200 text-xs font-semibold text-stone-600 uppercase">
-                      <th className="py-2 pr-2">Prenda</th>
-                      <th className="px-2 py-2">MXN</th>
-                      <th className="px-2 py-2">Cantidad</th>
-                      <th className="px-2 py-2">Subtotal</th>
-                      <th className="py-2 pl-2 text-right"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-200">
-                    {cart.map((row) => (
-                      <tr key={row.variantId}>
-                        <td className="py-2.5 pr-2 font-medium text-ink">{row.label}</td>
-                        <td className="px-2 py-2.5 text-stone-700">
-                          {formatCurrency(row.unitPrice)}
-                        </td>
-                        <td className="px-2 py-2.5">
-                          <input
-                            type="number"
-                            min={1}
-                            max={row.availableStock}
-                            value={row.quantity}
-                            onChange={(e) => handleQuantityChange(row.variantId, e.target.value)}
-                            className="w-16 rounded border border-brand px-2 py-1 text-center text-sm text-ink"
-                          />
-                        </td>
-                        <td className="px-2 py-2.5 font-medium text-ink">
-                          {formatCurrency(row.unitPrice * row.quantity)}
-                        </td>
-                        <td className="py-2.5 pl-2 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(row.variantId)}
-                            className="cursor-pointer rounded bg-brand px-2.5 py-1 text-xs font-semibold text-ink hover:bg-brand-hover"
-                          >
-                            Quitar
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div className="mt-3 flex justify-end border-t border-stone-200 pt-3 text-base font-bold text-ink">
-                  Total: {formatCurrency(total)}
-                </div>
+              <div className="pt-2">
+                <DataTable
+                  compact
+                  columns={cartColumns}
+                  data={cart}
+                  keyExtractor={(row) => row.variantId}
+                  footer={
+                    <div className="flex justify-end border-t border-border px-4 py-3 text-base font-bold text-ink">
+                      Total: {formatCurrency(total)}
+                    </div>
+                  }
+                />
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* Envío */}
-          <div className="space-y-2 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-base font-semibold text-ink">Envío</h2>
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={isShipping}
-                onChange={(e) => setIsShipping(e.target.checked)}
-                className="h-4 w-4 accent-[#E3B04B]"
+          <Card padding="md" className="space-y-3">
+            <h2 className="text-base font-semibold text-ink">3. Tipo de operación</h2>
+            <div className="flex flex-wrap gap-6">
+              <Radio
+                name="operationType"
+                checked={operationType === 'venta'}
+                onChange={() => handleOperationTypeChange('venta')}
+                label="Venta de contado"
               />
-              <span>Se enviará por Estafeta</span>
-            </label>
-            <p className="text-xs text-stone-500">
-              PENDIENTE S10.
-            </p>
-          </div>
-
-          {/* Tipo de operación */}
-          <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-base font-semibold text-ink">Tipo de operación</h2>
-            <div className="flex flex-wrap gap-6 text-sm text-ink">
-              <label className="inline-flex cursor-pointer items-center gap-2">
-                <input
-                  type="radio"
-                  name="operationType"
-                  checked={operationType === 'venta'}
-                  onChange={() => handleOperationTypeChange('venta')}
-                  className="accent-[#E3B04B]"
-                />
-                <span>Venta de contado</span>
-              </label>
-
-              <label className="inline-flex cursor-pointer items-center gap-2">
-                <input
-                  type="radio"
-                  name="operationType"
-                  checked={operationType === 'apartado'}
-                  onChange={() => handleOperationTypeChange('apartado')}
-                  className="accent-[#E3B04B]"
-                />
-                <span>Apartado (con anticipo)</span>
-              </label>
+              <Radio
+                name="operationType"
+                checked={operationType === 'apartado'}
+                onChange={() => handleOperationTypeChange('apartado')}
+                label="Apartado (con anticipo)"
+              />
             </div>
 
             {operationType === 'apartado' && (
@@ -437,32 +422,33 @@ export function NewSaleScreen() {
                 message="Los apartados vencen a los 30 días. Si el cliente no liquida a tiempo, pierde el anticipo."
               />
             )}
-          </div>
+          </Card>
 
-          {/* Pago */}
-          <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
-            <h2 className="text-base font-semibold text-ink">Pago *</h2>
+          <Card padding="md" className="space-y-3">
+            <h2 className="text-base font-semibold text-ink">4. Pago</h2>
 
-            <div>
-              <label htmlFor="sale-method" className="mb-1 block text-xs font-medium text-ink">
-                Método de pago
-              </label>
-              <select
+            <FormField id="sale-method" label="Método de pago" required>
+              <Select
                 id="sale-method"
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                className={inputClass}
               >
                 <option value="efectivo">Efectivo</option>
                 <option value="transferencia">Transferencia</option>
-              </select>
-            </div>
+              </Select>
+            </FormField>
 
-            <div>
-              <label htmlFor="sale-amount" className="mb-1 block text-xs font-medium text-ink">
-                Monto recibido (MXN)
-              </label>
-              <input
+            <FormField
+              id="sale-amount"
+              label="Monto recibido (MXN)"
+              required
+              helperText={
+                operationType === 'apartado' && total > 0
+                  ? `Saldo restante estimado: ${formatCurrency(remainingBalance)}`
+                  : undefined
+              }
+            >
+              <Input
                 id="sale-amount"
                 type="number"
                 step="0.01"
@@ -473,50 +459,49 @@ export function NewSaleScreen() {
                   setAmountEdited(true);
                 }}
                 placeholder="100.00"
-                className={inputClass}
               />
-              {operationType === 'apartado' && total > 0 && (
-                <p className="mt-1 text-xs text-stone-600">
-                  Saldo restante estimado: {formatCurrency(remainingBalance)}
-                </p>
-              )}
-            </div>
+            </FormField>
 
-            <div>
-              <label htmlFor="sale-ref" className="mb-1 block text-xs font-medium text-ink">
-                Número de referencia {paymentMethod === 'transferencia' ? '*' : ''}
-              </label>
-              <input
+            <FormField
+              id="sale-ref"
+              label="Número de referencia"
+              required={paymentMethod === 'transferencia'}
+            >
+              <Input
                 id="sale-ref"
                 type="text"
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
+                disabled={paymentMethod !== 'transferencia'}
                 placeholder="Sólo si es transferencia"
                 maxLength={100}
-                className={inputClass}
               />
-            </div>
-          </div>
+            </FormField>
+          </Card>
 
           <div className="space-y-2 pt-1">
-            <button
+            <Button
               type="submit"
-              disabled={submitting}
-              className="w-full cursor-pointer rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover disabled:opacity-60"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              leftIcon={<Printer className="h-4 w-4" aria-hidden="true" />}
             >
               {submitting ? 'Registrando...' : 'Registrar y generar ticket'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="lg"
+              fullWidth
               onClick={() => navigate('/')}
               disabled={submitting}
-              className="w-full cursor-pointer rounded-lg border border-brand bg-white px-4 py-3 text-sm font-medium text-ink transition-colors hover:bg-amber-50"
             >
               Cancelar
-            </button>
+            </Button>
           </div>
         </form>
       )}
-    </div>
+    </PageTemplate>
   );
 }

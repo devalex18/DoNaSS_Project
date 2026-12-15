@@ -14,6 +14,7 @@ import { LayawaysScreen } from './sales/components/LayawaysScreen';
 import { TicketScreen } from './sales/components/TicketScreen';
 import { ExchangesScreen } from './exchanges/components/ExchangesScreen';
 import { EmployeesScreen } from './users/components/EmployeesScreen';
+import { ReportsScreen } from './reports/components/ReportsScreen';
 
 export default function App() {
   return (
@@ -61,6 +62,14 @@ export default function App() {
                 element={
                   <ProtectedRoute allowedRoles={['administrador']}>
                     <EmployeesScreen />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/reportes"
+                element={
+                  <ProtectedRoute allowedRoles={['administrador']}>
+                    <ReportsScreen />
                   </ProtectedRoute>
                 }
               />
