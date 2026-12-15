@@ -1,10 +1,40 @@
+import { useState } from 'react';
+import { ArrowLeft, LogOut, Menu, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/context/useAuth';
+
+interface NavItem {
+  to: string;
+  label: string;
+  adminOnly?: boolean;
+  isActive?: (pathname: string) => boolean;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { to: '/', label: 'Inicio' },
+  { to: '/venta-nueva', label: 'Nueva venta' },
+  { to: '/apartados', label: 'Apartados' },
+  { to: '/cambios', label: 'Cambios' },
+  { to: '/catalogo', label: 'Catálogo' },
+  { to: '/clientes', label: 'Clientes' },
+  {
+    to: '/inventario',
+    label: 'Inventario',
+    adminOnly: true,
+    isActive: (pathname) =>
+      pathname === '/inventario' ||
+      pathname === '/producto-nuevo' ||
+      /^\/inventario\/\d+\/editar$/.test(pathname),
+  },
+  { to: '/empleados', label: 'Empleados', adminOnly: true },
+  { to: '/cambiar-contrasena', label: 'Mi cuenta' },
+];
 
 export function Header() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   if (!user) {
     return null;
@@ -16,47 +46,42 @@ export function Header() {
   const backTo = isInventorySubpage ? '/inventario' : '/';
   const showBackArrow = !isHome && !user.mustChangePassword;
 
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.adminOnly || user.role === 'administrador'
+  );
+
   const handleLogout = async () => {
+    setMobileMenuOpen(false);
     await logout();
     navigate('/login', { replace: true });
   };
 
-  const isInventoryActive =
-    location.pathname === '/inventario' || isInventorySubpage;
-
-  const navLinkClass = (path: string, activeOverride?: boolean) => {
-    const isActive = activeOverride ?? location.pathname === path;
-    return `rounded-md px-2.5 py-1 text-sm font-medium transition-colors ${
-      isActive ? 'bg-ink text-white' : 'text-ink hover:bg-black/10'
+  const navLinkClass = (item: NavItem, mobile = false) => {
+    const active = item.isActive ? item.isActive(location.pathname) : location.pathname === item.to;
+    if (mobile) {
+      return `block rounded-lg px-3 py-2 text-sm font-medium no-underline transition-colors ${
+        active ? 'bg-ink text-white' : 'text-ink hover:bg-black/10'
+      }`;
+    }
+    return `rounded-lg px-2.5 py-1.5 text-sm font-medium no-underline transition-colors ${
+      active ? 'bg-ink text-white' : 'text-ink hover:bg-black/10'
     }`;
   };
 
   return (
     <header className="bg-brand shadow-xs print:hidden">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-        <div className="flex min-w-10 items-center">
+        <div className="flex min-w-10 items-center gap-2">
           {showBackArrow ? (
             <Link
               to={backTo}
               aria-label="Volver"
-              className="inline-flex items-center justify-center rounded-md p-1.5 text-ink transition-colors hover:bg-black/10"
+              className="inline-flex items-center justify-center rounded-lg p-1.5 text-ink transition-colors hover:bg-black/10"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-5 w-5"
-              >
-                <path d="M19 12H5" />
-                <path d="m12 19-7-7 7-7" />
-              </svg>
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </Link>
           ) : (
-            <span className="hidden text-xs font-medium text-ink/80 sm:inline">
+            <span className="hidden text-xs font-semibold text-ink/80 sm:inline">
               {user.role === 'administrador' ? 'Admin' : 'Empleado'}
             </span>
           )}
@@ -64,57 +89,35 @@ export function Header() {
 
         <Link
           to={user.mustChangePassword ? '/cambiar-contrasena' : '/'}
-          className="font-julius text-xl tracking-wider text-ink no-underline sm:text-2xl"
+          className="font-brand text-xl tracking-wider text-ink no-underline sm:text-2xl"
         >
           DON NACHO
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {!user.mustChangePassword && (
             <>
-              <nav className="hidden items-center gap-1 md:flex">
-                <Link to="/" className={navLinkClass('/')}>
-                  Inicio
-                </Link>
-                <Link to="/venta-nueva" className={navLinkClass('/venta-nueva')}>
-                  Nueva venta
-                </Link>
-                <Link to="/apartados" className={navLinkClass('/apartados')}>
-                  Apartados
-                </Link>
-                <Link to="/cambios" className={navLinkClass('/cambios')}>
-                  Cambios
-                </Link>
-                <Link to="/catalogo" className={navLinkClass('/catalogo')}>
-                  Catálogo
-                </Link>
-                <Link to="/clientes" className={navLinkClass('/clientes')}>
-                  Clientes
-                </Link>
-                {user.role === 'administrador' && (
-                  <>
-                    <Link
-                      to="/inventario"
-                      className={navLinkClass('/inventario', isInventoryActive)}
-                    >
-                      Inventario
-                    </Link>
-                    <Link to="/empleados" className={navLinkClass('/empleados')}>
-                      Empleados
-                    </Link>
-                  </>
-                )}
-                <Link to="/cambiar-contrasena" className={navLinkClass('/cambiar-contrasena')}>
-                  Mi cuenta
-                </Link>
+              <nav aria-label="Navegación principal" className="hidden items-center gap-1 md:flex">
+                {visibleNavItems.map((item) => (
+                  <Link key={item.to} to={item.to} className={navLinkClass(item)}>
+                    {item.label}
+                  </Link>
+                ))}
               </nav>
 
-              <Link
-                to="/cambiar-contrasena"
-                className="rounded-md px-2 py-1 text-xs font-medium text-ink hover:bg-black/10 md:hidden"
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
+                aria-expanded={mobileMenuOpen}
+                className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-ink transition-colors hover:bg-black/10 md:hidden"
               >
-                Mi cuenta
-              </Link>
+                {mobileMenuOpen ? (
+                  <X className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <Menu className="h-5 w-5" aria-hidden="true" />
+                )}
+              </button>
             </>
           )}
 
@@ -123,25 +126,32 @@ export function Header() {
             onClick={handleLogout}
             aria-label="Cerrar sesión"
             title="Cerrar sesión"
-            className="inline-flex cursor-pointer items-center justify-center rounded-md p-1.5 text-ink transition-colors hover:bg-black/10"
+            className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-ink transition-colors hover:bg-black/10"
           >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-5 w-5"
-            >
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <polyline points="16 17 21 12 16 7" />
-              <line x1="21" y1="12" x2="9" y2="12" />
-            </svg>
+            <LogOut className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
       </div>
+
+      {!user.mustChangePassword && mobileMenuOpen && (
+        <nav
+          aria-label="Menú móvil"
+          className="border-t border-black/10 bg-brand-soft px-4 py-3 md:hidden"
+        >
+          <div className="grid grid-cols-2 gap-1.5">
+            {visibleNavItems.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setMobileMenuOpen(false)}
+                className={navLinkClass(item, true)}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }
