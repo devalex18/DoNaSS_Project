@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { extractApiError } from '../../conf/axios';
-import { Alert } from '../../components/atoms/Alert';
 import type { UserRole } from '../../auth/types/Auth';
+import { Alert, Badge, Button, Input, Select } from '../../components/atoms';
+import { ActionPanel, Card, FormField, SearchBar } from '../../components/molecules';
+import { DataTable, PageHeader, type DataTableColumn } from '../../components/organisms';
+import { PageTemplate, SplitFormTemplate } from '../../components/templates';
+import { extractApiError } from '../../conf/axios';
 import {
   createUser,
   deactivateUser,
@@ -200,359 +203,290 @@ export function EmployeesScreen() {
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none';
+  const columns: Array<DataTableColumn<EmployeeUser>> = [
+    {
+      key: 'name',
+      header: 'Nombre',
+      cellClassName: 'font-medium text-ink',
+      render: (u) => u.name,
+    },
+    {
+      key: 'contact',
+      header: 'Contacto',
+      cellClassName: 'text-xs text-ink-secondary',
+      render: (u) => (
+        <div>
+          <div>{u.email}</div>
+          <div className="font-mono text-ink-muted">{u.phone || 'Sin teléfono'}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Rol',
+      cellClassName: 'capitalize text-ink-secondary',
+      render: (u) => u.role,
+    },
+    {
+      key: 'status',
+      header: 'Estado',
+      render: (u) => (
+        <Badge variant={u.isActive ? 'success' : 'neutral'}>
+          {u.isActive ? 'Activo' : 'Inactivo'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Acciones',
+      align: 'right',
+      render: (u) => (
+        <div className="inline-flex flex-wrap justify-end gap-1.5">
+          {u.isActive ? (
+            <>
+              <Button type="button" variant="outline" size="sm" onClick={() => startEditing(u)}>
+                Editar
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => openPasswordModal(u, 'reset')}
+              >
+                Resetear clave
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                onClick={() => void handleDeactivate(u)}
+              >
+                Baja
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openPasswordModal(u, 'reactivate')}
+            >
+              Reactivar
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-4 py-6">
-      <div>
-        <h1 className="text-2xl font-bold text-ink">Empleados y administradores</h1>
-        <p className="mt-1 text-sm text-stone-600">
-          Administra altas, edición de contacto, bajas lógicas, reactivaciones y contraseñas
-          temporales.
-        </p>
-      </div>
+    <PageTemplate>
+      <PageHeader
+        title="Empleados y administradores"
+        subtitle="Administra altas, edición de contacto, bajas lógicas, reactivaciones y contraseñas temporales."
+      />
 
       {actionSuccess && <Alert variant="success" message={actionSuccess} />}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <form
-          onSubmit={handleCreate}
-          noValidate
-          className="space-y-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs"
-        >
-          <h2 className="text-base font-semibold text-ink">Nueva cuenta</h2>
+      <SplitFormTemplate
+        sidebar={
+          <Card padding="md">
+            <form onSubmit={handleCreate} noValidate className="space-y-3">
+              <h2 className="text-base font-semibold text-ink">Nueva cuenta</h2>
 
-          {createError && <Alert variant="error" message={createError} />}
+              {createError && <Alert variant="error" message={createError} />}
 
-          <div>
-            <label htmlFor="emp-name" className="mb-1 block text-xs font-medium text-ink">
-              Nombre *
-            </label>
-            <input
-              id="emp-name"
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              required
-              minLength={2}
-              maxLength={100}
-              className={inputClass}
-            />
-          </div>
+              <FormField id="emp-name" label="Nombre" required>
+                <Input
+                  id="emp-name"
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  required
+                  minLength={2}
+                  maxLength={100}
+                />
+              </FormField>
 
-          <div>
-            <label htmlFor="emp-email" className="mb-1 block text-xs font-medium text-ink">
-              Correo *
-            </label>
-            <input
-              id="emp-email"
-              type="email"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              required
-              maxLength={120}
-              className={inputClass}
-            />
-          </div>
+              <FormField id="emp-email" label="Correo" required>
+                <Input
+                  id="emp-email"
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  required
+                  maxLength={120}
+                />
+              </FormField>
 
-          <div>
-            <label htmlFor="emp-phone" className="mb-1 block text-xs font-medium text-ink">
-              Teléfono (10 dígitos)
-            </label>
-            <input
-              id="emp-phone"
-              type="tel"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-              pattern="\d{10}"
-              maxLength={10}
-              placeholder="4491234567"
-              className={inputClass}
-            />
-          </div>
+              <FormField id="emp-phone" label="Teléfono (10 dígitos)">
+                <Input
+                  id="emp-phone"
+                  type="tel"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  pattern="\d{10}"
+                  maxLength={10}
+                  placeholder="4491234567"
+                />
+              </FormField>
 
-          <div>
-            <label htmlFor="emp-role" className="mb-1 block text-xs font-medium text-ink">
-              Rol *
-            </label>
-            <select
-              id="emp-role"
-              value={newRole}
-              onChange={(e) => setNewRole(e.target.value as UserRole)}
-              className={inputClass}
-            >
-              <option value="empleado">Empleado</option>
-              <option value="administrador">Administrador</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="emp-pass" className="mb-1 block text-xs font-medium text-ink">
-              Contraseña temporal *
-            </label>
-            <input
-              id="emp-pass"
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={8}
-              maxLength={72}
-              placeholder="Mínimo 8 caracteres (letras y números)"
-              className={inputClass}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={creating}
-            className="w-full cursor-pointer rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-ink transition-colors hover:bg-brand-hover disabled:opacity-60"
-          >
-            {creating ? 'Creando...' : 'Crear cuenta'}
-          </button>
-        </form>
-
-        <div className="space-y-4 lg:col-span-2">
-          <form
-            onSubmit={handleFilterSubmit}
-            className="flex flex-wrap gap-2 rounded-xl border border-stone-200 bg-white p-4 shadow-xs"
-          >
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar por nombre o correo..."
-              maxLength={100}
-              className="min-w-44 flex-1 rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-            />
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                const nextStatus = e.target.value as UserStatusFilter;
-                setStatusFilter(nextStatus);
-                void loadUsers(searchTerm, nextStatus);
-              }}
-              className="rounded-lg border border-brand bg-white px-3 py-2 text-sm text-ink focus:ring-2 focus:ring-brand/30 focus:outline-none"
-            >
-              <option value="all">Todos</option>
-              <option value="true">Activos</option>
-              <option value="false">Inactivos</option>
-            </select>
-            <button
-              type="submit"
-              className="cursor-pointer rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-ink hover:bg-brand-hover"
-            >
-              Buscar
-            </button>
-          </form>
-
-          {listError && <Alert variant="error" message={listError} />}
-
-          {editingUser && (
-            <form
-              onSubmit={handleSaveEdit}
-              noValidate
-              className="space-y-3 rounded-xl border border-brand bg-white p-4 shadow-xs"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-ink">
-                  Editando a {editingUser.name}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setEditingUser(null)}
-                  className="cursor-pointer text-xs font-medium text-stone-600 hover:text-ink"
+              <FormField id="emp-role" label="Rol" required>
+                <Select
+                  id="emp-role"
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value as UserRole)}
                 >
-                  Cancelar
-                </button>
-              </div>
-              {editError && <Alert variant="error" message={editError} />}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-ink">Nombre</label>
-                  <input
-                    type="text"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    required
-                    minLength={2}
-                    maxLength={100}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-ink">Correo</label>
-                  <input
-                    type="email"
-                    value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
-                    required
-                    maxLength={120}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-ink">Teléfono</label>
-                  <input
-                    type="tel"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    pattern="\d{10}"
-                    maxLength={10}
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-ink">Rol</label>
-                  <select
-                    value={editRole}
-                    onChange={(e) => setEditRole(e.target.value as UserRole)}
-                    className={inputClass}
-                  >
-                    <option value="empleado">Empleado</option>
-                    <option value="administrador">Administrador</option>
-                  </select>
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={savingEdit}
-                className="cursor-pointer rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-60"
-              >
-                {savingEdit ? 'Guardando...' : 'Guardar cambios'}
-              </button>
-            </form>
-          )}
+                  <option value="empleado">Empleado</option>
+                  <option value="administrador">Administrador</option>
+                </Select>
+              </FormField>
 
-          {passwordTarget && (
-            <form
-              onSubmit={handlePasswordSubmit}
-              noValidate
-              className="space-y-3 rounded-xl border border-brand bg-white p-4 shadow-xs"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-ink">
-                  {passwordTarget.mode === 'reactivate'
-                    ? `Reactivar cuenta: ${passwordTarget.user.name}`
-                    : `Restablecer contraseña: ${passwordTarget.user.name}`}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setPasswordTarget(null)}
-                  className="cursor-pointer text-xs font-medium text-stone-600 hover:text-ink"
-                >
-                  Cancelar
-                </button>
-              </div>
-              {passwordError && <Alert variant="error" message={passwordError} />}
-              <div className="flex flex-wrap gap-2">
-                <input
+              <FormField id="emp-pass" label="Contraseña temporal" required>
+                <Input
+                  id="emp-pass"
                   type="password"
-                  value={tempPassword}
-                  onChange={(e) => setTempPassword(e.target.value)}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
                   required
                   minLength={8}
                   maxLength={72}
-                  placeholder="Nueva contraseña temporal (mín. 8 caracteres, letras y números)"
-                  className="min-w-56 flex-1 rounded-lg border border-brand bg-white px-3 py-2 text-sm"
+                  placeholder="Mínimo 8 caracteres (letras y números)"
                 />
-                <button
-                  type="submit"
-                  disabled={savingPassword}
-                  className="cursor-pointer rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-ink hover:bg-brand-hover disabled:opacity-60"
-                >
-                  {savingPassword ? 'Aplicando...' : 'Confirmar'}
-                </button>
-              </div>
-            </form>
-          )}
+              </FormField>
 
-          <div className="rounded-xl border border-stone-200 bg-white shadow-xs">
-            {loadingList ? (
-              <div className="p-6 text-center text-sm text-stone-600">Cargando personal...</div>
-            ) : users.length === 0 ? (
-              <div className="p-6 text-center text-sm text-stone-600">
-                No se encontraron cuentas con ese criterio.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-stone-200 bg-stone-50 text-xs font-semibold text-ink uppercase">
-                      <th className="px-4 py-3">Nombre</th>
-                      <th className="px-4 py-3">Contacto</th>
-                      <th className="px-4 py-3">Rol</th>
-                      <th className="px-4 py-3">Estado</th>
-                      <th className="px-4 py-3 text-right">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-stone-200">
-                    {users.map((u) => (
-                      <tr key={u.id} className="hover:bg-amber-50/30">
-                        <td className="px-4 py-3 font-medium text-ink">{u.name}</td>
-                        <td className="px-4 py-3 text-xs text-stone-700">
-                          <div>{u.email}</div>
-                          <div className="text-stone-500">{u.phone || 'Sin teléfono'}</div>
-                        </td>
-                        <td className="px-4 py-3 text-stone-700 capitalize">{u.role}</td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                              u.isActive
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-stone-200 text-stone-700'
-                            }`}
-                          >
-                            {u.isActive ? 'Activo' : 'Inactivo'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="inline-flex flex-wrap justify-end gap-1.5">
-                            {u.isActive ? (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => startEditing(u)}
-                                  className="cursor-pointer rounded-lg border border-brand bg-white px-2 py-1 text-xs font-medium text-ink hover:bg-amber-50"
-                                >
-                                  Editar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openPasswordModal(u, 'reset')}
-                                  className="cursor-pointer rounded-lg border border-brand bg-white px-2 py-1 text-xs font-medium text-ink hover:bg-amber-50"
-                                >
-                                  Resetear clave
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleDeactivate(u)}
-                                  className="cursor-pointer rounded-lg border border-red-300 bg-red-50 px-2 py-1 text-xs font-medium text-red-800 hover:bg-red-100"
-                                >
-                                  Baja
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => openPasswordModal(u, 'reactivate')}
-                                className="cursor-pointer rounded-lg border border-brand bg-white px-2.5 py-1 text-xs font-medium text-ink hover:bg-amber-50"
-                              >
-                                Reactivar
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Button type="submit" fullWidth loading={creating}>
+                {creating ? 'Creando...' : 'Crear cuenta'}
+              </Button>
+            </form>
+          </Card>
+        }
+        main={
+          <>
+            <SearchBar
+              value={searchTerm}
+              onChange={setSearchTerm}
+              onSubmit={handleFilterSubmit}
+              placeholder="Buscar por nombre o correo..."
+              loading={loadingList}
+              extraControls={
+                <Select
+                  aria-label="Filtrar por estado"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as UserStatusFilter;
+                    setStatusFilter(nextStatus);
+                    void loadUsers(searchTerm, nextStatus);
+                  }}
+                  className="sm:w-36"
+                >
+                  <option value="all">Todos</option>
+                  <option value="true">Activos</option>
+                  <option value="false">Inactivos</option>
+                </Select>
+              }
+            />
+
+            {listError && <Alert variant="error" message={listError} />}
+
+            {editingUser && (
+              <ActionPanel
+                title={`Editando a ${editingUser.name}`}
+                onClose={() => setEditingUser(null)}
+                closeLabel="Cancelar"
+              >
+                <form onSubmit={handleSaveEdit} noValidate className="space-y-3">
+                  {editError && <Alert variant="error" message={editError} />}
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <FormField label="Nombre">
+                      <Input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        required
+                        minLength={2}
+                        maxLength={100}
+                      />
+                    </FormField>
+                    <FormField label="Correo">
+                      <Input
+                        type="email"
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        required
+                        maxLength={120}
+                      />
+                    </FormField>
+                    <FormField label="Teléfono">
+                      <Input
+                        type="tel"
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        pattern="\d{10}"
+                        maxLength={10}
+                      />
+                    </FormField>
+                    <FormField label="Rol">
+                      <Select
+                        value={editRole}
+                        onChange={(e) => setEditRole(e.target.value as UserRole)}
+                      >
+                        <option value="empleado">Empleado</option>
+                        <option value="administrador">Administrador</option>
+                      </Select>
+                    </FormField>
+                  </div>
+
+                  <Button type="submit" loading={savingEdit}>
+                    {savingEdit ? 'Guardando...' : 'Guardar cambios'}
+                  </Button>
+                </form>
+              </ActionPanel>
             )}
-          </div>
-        </div>
-      </div>
-    </div>
+
+            {passwordTarget && (
+              <ActionPanel
+                title={
+                  passwordTarget.mode === 'reactivate'
+                    ? `Reactivar cuenta: ${passwordTarget.user.name}`
+                    : `Restablecer contraseña: ${passwordTarget.user.name}`
+                }
+                onClose={() => setPasswordTarget(null)}
+                closeLabel="Cancelar"
+              >
+                <form onSubmit={handlePasswordSubmit} noValidate className="space-y-3">
+                  {passwordError && <Alert variant="error" message={passwordError} />}
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      type="password"
+                      value={tempPassword}
+                      onChange={(e) => setTempPassword(e.target.value)}
+                      required
+                      minLength={8}
+                      maxLength={72}
+                      placeholder="Nueva contraseña temporal (mín. 8 caracteres, letras y números)"
+                      className="flex-1"
+                    />
+                    <Button type="submit" loading={savingPassword}>
+                      {savingPassword ? 'Aplicando...' : 'Confirmar'}
+                    </Button>
+                  </div>
+                </form>
+              </ActionPanel>
+            )}
+
+            <DataTable
+              columns={columns}
+              data={users}
+              keyExtractor={(u) => u.id}
+              loading={loadingList}
+              loadingMessage="Cargando personal..."
+              emptyMessage="No se encontraron cuentas con ese criterio."
+            />
+          </>
+        }
+      />
+    </PageTemplate>
   );
 }
